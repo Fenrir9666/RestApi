@@ -1,0 +1,29 @@
+@host = http://localhost:5007
+
+### Primer administrador
+POST {{host}}/usuarios
+Content-Type: application/json
+
+{ "nombre": "Admin ITQ", "correo": "admin@itq.ec",
+  "password": "Admin2026*", "rol": "Administrador" }
+
+### Un mesero
+POST {{host}}/usuarios
+Content-Type: application/json
+
+{ "nombre": "Ana Mesera", "correo": "ana@itq.ec",
+  "password": "Mesero2026*", "rol": "Mesero" }
+
+### Correo repetido
+POST {{host}}/usuarios
+Content-Type: application/json
+
+{ "nombre": "Otra Ana", "correo": "ANA@itq.ec",
+  "password": "Mesero2026*", "rol": "Mesero" }
+
+### Rol inventado
+POST {{host}}/usuarios
+Content-Type: application/json
+
+{ "nombre": "Luis", "correo": "luis@itq.ec",
+  "password": "Cocina2026*", "rol": "Chef" }
