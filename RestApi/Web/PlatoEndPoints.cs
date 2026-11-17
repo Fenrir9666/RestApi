@@ -31,7 +31,7 @@
                     var platoCreado = await s.ObtenerPorIdAsync(nuevoId);
 
                     return Results.Created($"/platos/{nuevoId}", platoCreado);
-                }));
+                })).RequireAuthorization("SoloAdmin");
 
             // Coincide con ActualizarAsync()
             grupo.MapPut("/{id:int}", (int id, Plato p, PlatoServicio s) =>
@@ -40,7 +40,7 @@
                     p.Id = id;
                     await s.ActualizarAsync(p);
                     return Results.NoContent();
-                }));
+                })).RequireAuthorization("SoloAdmin");
 
             // Coincide con EliminarPlatoAsync()
             grupo.MapDelete("/{id:int}", (int id, PlatoServicio s) =>
@@ -48,7 +48,7 @@
                 {
                     await s.EliminarPlatoAsync(id);
                     return Results.NoContent(); // 204
-                }));
+                })).RequireAuthorization("SoloAdmin");
         }
     }
 }

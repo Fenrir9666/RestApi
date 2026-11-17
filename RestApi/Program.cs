@@ -1,67 +1,81 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using QRCoder;
 using RestApi.Datos;
+using RestApi.Entidades;
 using RestApi.Negocio;
 using RestApi.Web;
-using Microsoft.EntityFrameworkCore;
-using QRCoder;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
+var cn = builder.Configuration.GetConnectionString("Restaurante");
 
-// Obtenemos la cadena de conexión desde appsettings.json
-var cn = builder.Configuration
-    .GetConnectionString("Restaurante");
-
-// =========================================================================
-// 1. REGISTRO DE SERVICIOS (INYECCIÓN DE DEPENDENCIAS)
-// =========================================================================
-
-// Configuración general de BASE DE DATOS (Entity Framework Core)
-builder.Services.AddDbContext<RestauranteContext>(
-    o => o.UseSqlServer(cn));
-
-// Servicios de PRODUCTOS
-builder.Services.AddScoped<ProductoRepositorio>();
-builder.Services.AddScoped<ProductoServicio>();
-
-// Servicios de PLATOS
+// Plato Servicio
 builder.Services.AddScoped<IPlatoRepositorio, PlatoRepositorio>();
 builder.Services.AddScoped<PlatoServicio>();
 
-// Servicios de CATEGORÍAS
+// Categoria Servicio
 builder.Services.AddScoped<ICategoriaRepositorio, CategoriaRepositorio>();
 builder.Services.AddScoped<CategoriaServicio>();
 
-// Servicios de MESAS (Listo para cuando agregues su repositorio y servicio)
+// Mesa Servicio
 builder.Services.AddScoped<IMesaRepositorio, MesaRepositorio>();
 builder.Services.AddScoped<MesaServicio>();
 
-// Servicios de USUARIOS
+// Usuario Servicio
 builder.Services.AddScoped<IUsuarioRepositorio, UsuarioRepositorio>();
 builder.Services.AddScoped<UsuarioServicio>();
 
-// CREACIÓN DE LA APLICACIÓN
+// JWT - Login
+builder.Services.AddScoped<TokenServicio>();
+builder.Services.AddScoped<AuthServicio>();
+
+// Base de Datos (Usa UseMySql si tu profe usa MySQL, o UseSqlServer si usas SQL LocalDB)
+builder.Services.AddDbContext<RestauranteContext>(
+    o => o.UseSqlServer(cn));
+
+// Creamos el builder para JWT
+var jwt = builder.Configuration.GetSection("Jwt");
+
+// Creamos servicio de autenticación y autorización
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(o =>
+    {
+        o.MapInboundClaims = false;
+        o.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwt["Issuer"],
+            ValidateAudience = true,
+            ValidAudience = jwt["Audience"],
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.Zero,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(
+                Encoding.UTF8.GetBytes(jwt["Key"]!)),
+            NameClaimType = "name",
+            RoleClaimType = "role"
+        };
+    });
+
+// Definición de la política que le faltaba a tu app anterior
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy("SoloAdmin",
+        p => p.RequireRole(Roles.Administrador));
+
 var app = builder.Build();
 
-// =========================================================================
-// 2. MAPEO DE ENDPOINTS
-// =========================================================================
+// Configurar acceso (El orden importa)
+app.UseAuthentication();
+app.UseAuthorization();
 
-// Mapeamos los endpoints de platos organizados en su propia clase
+// Mapeamos los endpoints
 app.MapPlatoEndpoints();
-
-// Mapeamos los endpoints de categorías organizados en su propia clase
 app.MapCategoriaEndpoints();
-
-// Mapeamos los endpoints de mesas (Descomentar cuando crees MesaEndpoints)
 app.MapMesaEndpoints();
-
-// Mapeamos los endpoints de usuarios organizados en su propia clase
 app.MapUsuarioEndpoints();
-
-// (Opcional si mantienes productos de prueba sueltos, o puedes moverlos también)
-app.MapGet("/productos", (ProductoServicio servicio) =>
-{
-    var productosDisponibles = servicio.ListarDisponibles();
-    return Results.Ok(productosDisponibles);
-});
+app.MapAuthEndpoints();
 
 app.Run();
