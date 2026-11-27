@@ -31,14 +31,25 @@ builder.Services.AddScoped<UsuarioServicio>();
 builder.Services.AddScoped<TokenServicio>();
 builder.Services.AddScoped<AuthServicio>();
 
-// Base de Datos (Usa UseMySql si tu profe usa MySQL, o UseSqlServer si usas SQL LocalDB)
-builder.Services.AddDbContext<RestauranteContext>(
-    o => o.UseSqlServer(cn));
+// Reporte Servicio
+builder.Services.AddScoped<IReporteRepositorio, ReporteRepositorio>();
+builder.Services.AddScoped<ReporteServicio>();
 
-// Creamos el builder para JWT
+// Pedido Servicio
+builder.Services.AddScoped<IPedidoRepositorio, PedidoRepositorio>();
+builder.Services.AddScoped<PedidoServicio>();
+
+// Base de Datos
+builder.Services.AddDbContext<RestauranteContext>(o =>
+{
+    o.UseSqlServer(cn);
+    o.LogTo(Console.WriteLine, LogLevel.Information);
+});
+
+// Configuración JWT
 var jwt = builder.Configuration.GetSection("Jwt");
 
-// Creamos servicio de autenticación y autorización
+// Servicio de autenticación
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
@@ -60,22 +71,39 @@ builder.Services
         };
     });
 
-// Definición de la política que le faltaba a tu app anterior
+// Políticas de autorización por roles
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("SoloAdmin",
-        p => p.RequireRole(Roles.Administrador));
+        p => p.RequireRole(Roles.Administrador))
+    .AddPolicy("Personal",
+        p => p.RequireRole(Roles.Administrador,
+                           Roles.Mesero, Roles.Cocina))
+    .AddPolicy("Mesero",
+        p => p.RequireRole(Roles.Mesero))
+    .AddPolicy("Cocina",
+        p => p.RequireRole(Roles.Cocina));
+
+// Configuración CORS para Angular
+builder.Services.AddCors(o =>
+    o.AddPolicy("Angular", p => p
+        .WithOrigins("http://localhost:4200")
+        .AllowAnyHeader()
+        .AllowAnyMethod()));
 
 var app = builder.Build();
 
-// Configurar acceso (El orden importa)
+// Orden de middlewares (CORS -> Auth -> Autorización -> Endpoints)
+app.UseCors("Angular");
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Mapeamos los endpoints
+// Mapeo de endpoints
 app.MapPlatoEndpoints();
 app.MapCategoriaEndpoints();
 app.MapMesaEndpoints();
 app.MapUsuarioEndpoints();
 app.MapAuthEndpoints();
+app.MapReporteEndpoints();
+app.MapPedidoEndpoints();
 
 app.Run();

@@ -1,6 +1,8 @@
 ﻿// Datos/RestauranteContext.cs
 using Microsoft.EntityFrameworkCore;
 using RestApi.Entidades;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+
 namespace RestApi.Datos;
 
 public class RestauranteContext(
@@ -9,9 +11,11 @@ public class RestauranteContext(
 {
     public DbSet<Plato> Platos => Set<Plato>();
     public DbSet<Categoria> Categorias => Set<Categoria>();
-    public DbSet<Mesa> Mesas => Set<Mesa>();   // NUEVO
+    public DbSet<Mesa> Mesas => Set<Mesa>();
+    public DbSet<Usuario> Usuarios => Set<Usuario>();
+    public DbSet<Pedido> Pedidos => Set<Pedido>();
+    public DbSet<DetallesPedido> Detalles => Set<DetallesPedido>();
 
-    public DbSet<Usuario> Usuarios => Set<Usuario>();   // NUEVO
     protected override void OnModelCreating(ModelBuilder mb)
     {
         mb.Entity<Plato>(e =>
@@ -21,5 +25,41 @@ public class RestauranteContext(
             e.Ignore(p => p.Categoria);   // viene del JOIN
             e.HasQueryFilter(p => p.Disponible);
         });
+
+        mb.Entity<DetallesPedido>(e =>
+        {
+            e.ToTable("DetallesPedido");   // nombre real
+            e.Property(d => d.PrecioUnitario)
+             .HasPrecision(10, 2);
+
+            e.HasOne(d => d.Plato)
+             .WithMany()
+             .HasForeignKey(d => d.PlatoId);
+        });
+
+        mb.Entity<Pedido>(e =>
+        {
+            e.HasMany(p => p.Detalles)
+             .WithOne()
+             .HasForeignKey(d => d.PedidoId);
+
+            e.HasOne(p => p.Mesa)
+             .WithMany()
+             .HasForeignKey(p => p.MesaId);
+
+            e.HasOne(p => p.Usuario)
+             .WithMany()
+             .HasForeignKey(p => p.UsuarioId);
+        });
+    }
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    {
+        // Muestra solo los comandos SQL ejecutados en consola
+        optionsBuilder.LogTo(
+            Console.WriteLine,
+            new[] { DbLoggerCategory.Database.Command.Name },
+            LogLevel.Information
+        );
     }
 }

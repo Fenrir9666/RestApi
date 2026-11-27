@@ -1,0 +1,90 @@
+@RestApi_HostAddress = http://localhost:5007
+
+### =========================================================================
+### 1. AUTENTICACIÓN (Obtener Token de Administrador)
+### =========================================================================
+
+# @name loginAdmin
+POST {{RestApi_HostAddress}}/auth/login
+Content-Type: application/json
+
+{
+  "correo": "admin@itq.ec",
+  "password": "Admin2026*"
+}
+
+### Extraer token JWT obtenido del inicio de sesión
+@tokenAdmin = {{loginAdmin.response.body.token}}
+
+### =========================================================================
+### 2. REPORTE DE VENTAS DEL DÍA (Exitoso)
+### =========================================================================
+
+### Caso A: Reporte del día de hoy (sin parámetro fecha -> toma DateOnly.FromDateTime(DateTime.Today))
+GET {{RestApi_HostAddress}}/reportes/dia
+Authorization: Bearer {{tokenAdmin}}
+Accept: application/json
+
+###
+
+### Caso B: Reporte de un día específico con formato válido AAAA-MM-DD
+GET {{RestApi_HostAddress}}/reportes/dia?fecha=2026-11-26
+Authorization: Bearer {{tokenAdmin}}
+Accept: application/json
+
+###
+
+### Caso C: Reporte de un día sin pedidos (debe retornar 200 OK con totales en 0 y listas vacías)
+GET {{RestApi_HostAddress}}/reportes/dia?fecha=1999-01-01
+Authorization: Bearer {{tokenAdmin}}
+Accept: application/json
+
+### =========================================================================
+### 3. VALIDACIONES Y ERRORES DE FECHA (400 Bad Request)
+### =========================================================================
+
+### Formato de fecha invertido DD-MM-AAAA (debe retornar 400 Bad Request)
+GET {{RestApi_HostAddress}}/reportes/dia?fecha=26-11-2026
+Authorization: Bearer {{tokenAdmin}}
+Accept: application/json
+
+###
+
+### Fecha con formato inválido / texto no parseable (debe retornar 400 Bad Request)
+GET {{RestApi_HostAddress}}/reportes/dia?fecha=fecha_invalida
+Authorization: Bearer {{tokenAdmin}}
+Accept: application/json
+
+###
+
+### Fecha con mes o día inexistente (debe retornar 400 Bad Request)
+GET {{RestApi_HostAddress}}/reportes/dia?fecha=2026-02-30
+Authorization: Bearer {{tokenAdmin}}
+Accept: application/json
+
+### =========================================================================
+### 4. AUTORIZACIÓN Y SEGURIDAD (401 / 403)
+### =========================================================================
+
+### Petición sin token de autenticación (debe retornar 401 Unauthorized)
+GET {{RestApi_HostAddress}}/reportes/dia?fecha=2026-11-26
+Accept: application/json
+
+###
+
+### Petición con usuario que NO es Administrador (Mesero -> debe retornar 403 Forbidden por SoloAdmin)
+# @name loginMesero
+POST {{RestApi_HostAddress}}/auth/login
+Content-Type: application/json
+
+{
+  "correo": "ana@itq.ec",
+  "password": "Mesero2026*"
+}
+
+###
+@tokenMesero = {{loginMesero.response.body.token}}
+
+GET {{RestApi_HostAddress}}/reportes/dia?fecha=2026-11-26
+Authorization: Bearer {{tokenMesero}}
+Accept: application/json
