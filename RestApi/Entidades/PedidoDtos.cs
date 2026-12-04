@@ -9,6 +9,7 @@ using System.Collections.Generic;
 public static class EstadosPedido
 {
     public const string Pendiente = "Pendiente";
+    public const string Confirmado = "Confirmado";
     public const string EnPreparacion = "EnPreparacion";
     public const string Listo = "Listo";
     public const string Entregado = "Entregado";
@@ -16,7 +17,7 @@ public static class EstadosPedido
     public const string Cancelado = "Cancelado";
 
     public static readonly string[] Todos =
-        [Pendiente, EnPreparacion, Listo, Entregado, Pagado, Cancelado];
+        [Pendiente, Confirmado, EnPreparacion, Listo, Entregado, Pagado, Cancelado];
 }
 
 // =============================================================================

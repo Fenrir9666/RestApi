@@ -55,7 +55,18 @@ public static class PedidoEndpoints
                 return Results.Created($"/pedidos/{nuevoPedido.Id}", nuevoPedido);
             }));
 
-        // PATCH /pedidos/{id:int}/estado
+        // PATCH /pedidos/{id:int}/avanzar (Endpoint principal: avanza automáticamente según rol)
+        grupo.MapPatch("/{id:int}/avanzar", (int id, ClaimsPrincipal user, PedidoServicio s) =>
+            Respuestas.Manejar(async () =>
+            {
+                var rolUsuario = user.FindFirstValue("role")
+                    ?? user.FindFirstValue(ClaimTypes.Role);
+
+                var pedidoActualizado = await s.AvanzarEstadoAsync(id, rolUsuario);
+                return Results.Ok(pedidoActualizado);
+            }));
+
+        // PATCH /pedidos/{id:int}/estado (Compatibilidad)
         grupo.MapPatch("/{id:int}/estado", (int id, CambiarEstadoPedidoDto dto, PedidoServicio s) =>
             Respuestas.Manejar(async () =>
             {

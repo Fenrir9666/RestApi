@@ -21,6 +21,10 @@ namespace RestApi.Web
             {
                 return Results.NotFound(new { error = ex.Message }); // 404   
             }
+            catch (UnauthorizedAccessException ex) // Sin permisos para la acción
+            {
+                return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status403Forbidden); // 403
+            }
             catch (InvalidOperationException ex) // Choca con una regla de negocio
             {
                 return Results.Conflict(new { error = ex.Message }); // 409

@@ -61,6 +61,50 @@ public class PedidoServicio(IPedidoRepositorio repo, IMesaRepositorio mesaRepo)
         return await repo.CrearAsync(dto.MesaId, usuarioId, itemsTupla);
     }
 
+    private static readonly Dictionary<string, (string SiguienteEstado, string Accion, string[] RolesPermitidos)> TransicionesAvance =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            [EstadosPedido.Pendiente] = (EstadosPedido.Confirmado, "Confirmar", [Roles.Mesero, Roles.Administrador]),
+            [EstadosPedido.Confirmado] = (EstadosPedido.EnPreparacion, "Empezar", [Roles.Cocina, Roles.Administrador]),
+            [EstadosPedido.EnPreparacion] = (EstadosPedido.Listo, "Listo", [Roles.Cocina, Roles.Administrador]),
+            [EstadosPedido.Listo] = (EstadosPedido.Entregado, "Entregado", [Roles.Mesero, Roles.Administrador])
+        };
+
+    // =========================================================================
+    // AVANZAR ESTADO: Avanza automáticamente según el estado actual y rol
+    // =========================================================================
+    public async Task<PedidoRespuestaDto> AvanzarEstadoAsync(int id, string? rolUsuario)
+    {
+        var pedidoActual = await repo.ObtenerEntidadPorIdAsync(id);
+        if (pedidoActual is null)
+            throw new KeyNotFoundException($"No existe el pedido {id}."); // 404
+
+        if (!TransicionesAvance.TryGetValue(pedidoActual.Estado, out var transicion))
+        {
+            if (string.Equals(pedidoActual.Estado, EstadosPedido.Entregado, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException(
+                    "El pedido ya se encuentra en estado 'Entregado' y no puede avanzar más."); // 400
+            }
+
+            throw new ArgumentException(
+                $"El pedido está en estado '{pedidoActual.Estado}', el cual no es válido para avanzar."); // 400
+        }
+
+        if (string.IsNullOrWhiteSpace(rolUsuario) ||
+            !transicion.RolesPermitidos.Contains(rolUsuario.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            throw new UnauthorizedAccessException(
+                $"El rol '{rolUsuario ?? "desconocido"}' no tiene permiso para la acción '{transicion.Accion}' (transición '{pedidoActual.Estado}' -> '{transicion.SiguienteEstado}'). Permitido solo para: {string.Join(", ", transicion.RolesPermitidos)}."); // 403
+        }
+
+        var actualizado = await repo.ActualizarEstadoAsync(id, transicion.SiguienteEstado);
+        if (actualizado is null)
+            throw new KeyNotFoundException($"No existe el pedido {id}."); // 404
+
+        return actualizado;
+    }
+
     // =========================================================================
     // CAMBIAR ESTADO: Valida transiciones y reglas de ciclo de vida del pedido
     // =========================================================================
@@ -114,7 +158,8 @@ public class PedidoServicio(IPedidoRepositorio repo, IMesaRepositorio mesaRepo)
     {
         var transiciones = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
-            [EstadosPedido.Pendiente] = [EstadosPedido.EnPreparacion, EstadosPedido.Cancelado],
+            [EstadosPedido.Pendiente] = [EstadosPedido.Confirmado, EstadosPedido.Cancelado],
+            [EstadosPedido.Confirmado] = [EstadosPedido.EnPreparacion, EstadosPedido.Cancelado],
             [EstadosPedido.EnPreparacion] = [EstadosPedido.Listo, EstadosPedido.Cancelado],
             [EstadosPedido.Listo] = [EstadosPedido.Entregado, EstadosPedido.Cancelado],
             [EstadosPedido.Entregado] = [EstadosPedido.Pagado]

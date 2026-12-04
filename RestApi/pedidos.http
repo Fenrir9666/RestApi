@@ -1,9 +1,23 @@
 @RestApi_HostAddress = http://localhost:5007
 
 ### =========================================================================
-### 1. AUTENTICACIÓN (Obtener Token de Mesero o Administrador)
+### 1. AUTENTICACIÓN (Tokens para Administrador, Mesero y Cocina)
 ### =========================================================================
 
+### Login Administrador
+# @name loginAdmin
+POST {{RestApi_HostAddress}}/auth/login
+Content-Type: application/json
+
+{
+  "correo": "admin@itq.ec",
+  "password": "Admin2026*"
+}
+
+### Extraer token JWT de Administrador
+@tokenAdmin = {{loginAdmin.response.body.token}}
+
+### Login Mesero
 # @name loginMesero
 POST {{RestApi_HostAddress}}/auth/login
 Content-Type: application/json
@@ -13,17 +27,30 @@ Content-Type: application/json
   "password": "Mesero2026*"
 }
 
-### Extraer token JWT obtenido del mesero
-@tokenPersonal = {{loginMesero.response.body.token}}
+### Extraer token JWT de Mesero
+@tokenMesero = {{loginMesero.response.body.token}}
+
+### Login Cocina
+# @name loginCocina
+POST {{RestApi_HostAddress}}/auth/login
+Content-Type: application/json
+
+{
+  "correo": "cocina@itq.ec",
+  "password": "Cocina2026*"
+}
+
+### Extraer token JWT de Cocina
+@tokenCocina = {{loginCocina.response.body.token}}
 
 ### =========================================================================
 ### 2. CREACIÓN DE PEDIDOS (POST /pedidos)
 ### =========================================================================
 
-### Caso A: Crear un pedido exitoso (Mesa 1 pide 2 Encebollados y 1 Limonada)
+### Caso A: Crear un pedido exitoso (Mesa 1 pide 2 Encebollados y 1 Limonada -> inicia en "Pendiente")
 # @name crearPedido
 POST {{RestApi_HostAddress}}/pedidos
-Authorization: Bearer {{tokenPersonal}}
+Authorization: Bearer {{tokenMesero}}
 Content-Type: application/json
 
 {
@@ -49,68 +76,61 @@ Content-Type: application/json
 
 ### Caso A: Listar todos los pedidos ordenados por fecha descendente
 GET {{RestApi_HostAddress}}/pedidos
-Authorization: Bearer {{tokenPersonal}}
+Authorization: Bearer {{tokenMesero}}
 Accept: application/json
 
 ###
 
 ### Caso B: Filtrar pedidos por fecha específica AAAA-MM-DD
 GET {{RestApi_HostAddress}}/pedidos?fecha=2026-11-27
-Authorization: Bearer {{tokenPersonal}}
+Authorization: Bearer {{tokenMesero}}
 Accept: application/json
 
 ###
 
 ### Caso C: Obtener el pedido recién creado por su ID
 GET {{RestApi_HostAddress}}/pedidos/{{nuevoPedidoId}}
-Authorization: Bearer {{tokenPersonal}}
+Authorization: Bearer {{tokenMesero}}
 Accept: application/json
 
 ### =========================================================================
-### 4. ACTUALIZACIÓN DE ESTADO (PATCH /pedidos/{id}/estado)
+### 4. AVANCE SECUENCIAL DE ESTADO Y CONTROL DE ROLES (PATCH /pedidos/{id}/avanzar)
+### Flujo: Pendiente -> Confirmado -> EnPreparacion -> Listo -> Entregado
 ### =========================================================================
 
-### Paso 1: Pasar de "Pendiente" a "EnPreparacion" (200 OK)
-PATCH {{RestApi_HostAddress}}/pedidos/{{nuevoPedidoId}}/estado
-Authorization: Bearer {{tokenPersonal}}
-Content-Type: application/json
-
-{
-  "estado": "EnPreparacion"
-}
+### Prueba negativa (403 Forbidden): Cocina intenta confirmar un pedido en "Pendiente" (solo Mesero o Administrador)
+PATCH {{RestApi_HostAddress}}/pedidos/{{nuevoPedidoId}}/avanzar
+Authorization: Bearer {{tokenCocina}}
 
 ###
 
-### Paso 2: Pasar de "EnPreparacion" a "Listo" (200 OK)
-PATCH {{RestApi_HostAddress}}/pedidos/{{nuevoPedidoId}}/estado
-Authorization: Bearer {{tokenPersonal}}
-Content-Type: application/json
-
-{
-  "estado": "Listo"
-}
+### Paso 1 (Confirmar): Pasar de "Pendiente" a "Confirmado" con Mesero (200 OK)
+PATCH {{RestApi_HostAddress}}/pedidos/{{nuevoPedidoId}}/avanzar
+Authorization: Bearer {{tokenMesero}}
 
 ###
 
-### Paso 3: Pasar de "Listo" a "Entregado" (200 OK)
-PATCH {{RestApi_HostAddress}}/pedidos/{{nuevoPedidoId}}/estado
-Authorization: Bearer {{tokenPersonal}}
-Content-Type: application/json
-
-{
-  "estado": "Entregado"
-}
+### Paso 2 (Empezar): Pasar de "Confirmado" a "EnPreparacion" con Cocina (200 OK)
+PATCH {{RestApi_HostAddress}}/pedidos/{{nuevoPedidoId}}/avanzar
+Authorization: Bearer {{tokenCocina}}
 
 ###
 
-### Paso 4: Pasar de "Entregado" a "Pagado" (200 OK)
-PATCH {{RestApi_HostAddress}}/pedidos/{{nuevoPedidoId}}/estado
-Authorization: Bearer {{tokenPersonal}}
-Content-Type: application/json
+### Paso 3 (Listo): Pasar de "EnPreparacion" a "Listo" con Cocina (200 OK)
+PATCH {{RestApi_HostAddress}}/pedidos/{{nuevoPedidoId}}/avanzar
+Authorization: Bearer {{tokenCocina}}
 
-{
-  "estado": "Pagado"
-}
+###
+
+### Paso 4 (Entregado): Pasar de "Listo" a "Entregado" con Mesero (200 OK)
+PATCH {{RestApi_HostAddress}}/pedidos/{{nuevoPedidoId}}/avanzar
+Authorization: Bearer {{tokenMesero}}
+
+###
+
+### Error 400 Bad Request: Intentar avanzar un pedido que ya está en "Entregado"
+PATCH {{RestApi_HostAddress}}/pedidos/{{nuevoPedidoId}}/avanzar
+Authorization: Bearer {{tokenAdmin}}
 
 ### =========================================================================
 ### 5. VALIDACIONES Y ERRORES DE NEGOCIO (400, 404, 409)
@@ -118,7 +138,7 @@ Content-Type: application/json
 
 ### Error 400: Pedido con lista de platos vacía
 POST {{RestApi_HostAddress}}/pedidos
-Authorization: Bearer {{tokenPersonal}}
+Authorization: Bearer {{tokenMesero}}
 Content-Type: application/json
 
 {
@@ -130,7 +150,7 @@ Content-Type: application/json
 
 ### Error 400: Cantidad menor o igual a cero
 POST {{RestApi_HostAddress}}/pedidos
-Authorization: Bearer {{tokenPersonal}}
+Authorization: Bearer {{tokenMesero}}
 Content-Type: application/json
 
 {
@@ -147,7 +167,7 @@ Content-Type: application/json
 
 ### Error 404: Mesa inexistente
 POST {{RestApi_HostAddress}}/pedidos
-Authorization: Bearer {{tokenPersonal}}
+Authorization: Bearer {{tokenMesero}}
 Content-Type: application/json
 
 {
@@ -164,7 +184,7 @@ Content-Type: application/json
 
 ### Error 400: Plato inexistente o no disponible
 POST {{RestApi_HostAddress}}/pedidos
-Authorization: Bearer {{tokenPersonal}}
+Authorization: Bearer {{tokenMesero}}
 Content-Type: application/json
 
 {
@@ -179,9 +199,9 @@ Content-Type: application/json
 
 ###
 
-### Error 400: Estado inválido (no permitido)
+### Error 400 (Compatibilidad /estado): Estado inválido (no permitido)
 PATCH {{RestApi_HostAddress}}/pedidos/{{nuevoPedidoId}}/estado
-Authorization: Bearer {{tokenPersonal}}
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
 {
@@ -190,9 +210,9 @@ Content-Type: application/json
 
 ###
 
-### Error 409: Intentar alterar pedido ya Pagado o Cancelado
+### Error 409 (Compatibilidad /estado): Transición inválida desde "Entregado" a "Cancelado"
 PATCH {{RestApi_HostAddress}}/pedidos/{{nuevoPedidoId}}/estado
-Authorization: Bearer {{tokenPersonal}}
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
 {
