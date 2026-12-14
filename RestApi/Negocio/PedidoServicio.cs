@@ -7,47 +7,53 @@ using System.Threading.Tasks;
 using RestApi.Datos;
 using RestApi.Entidades;
 
-public class PedidoServicio(IPedidoRepositorio repo, IMesaRepositorio mesaRepo)
+public class PedidoServicio(
+    IPedidoRepositorio repo,
+    IMesaRepositorio mesaRepo,
+    IUsuarioRepositorio usuarioRepo)
 {
     // =========================================================================
-    // LISTAR: Obtiene la lista de pedidos con detalles completos y nombres
+    // LISTAR: Obtiene pedidos (todos para personal, o filtrados por usuario)
     // =========================================================================
-    public Task<List<PedidoRespuestaDto>> ListarAsync(DateOnly? fecha = null) =>
-        repo.ListarAsync(fecha);
+    public Task<List<PedidoRespuestaDto>> ListarAsync(DateOnly? fecha = null, int? usuarioId = null) =>
+        repo.ListarAsync(fecha, usuarioId);
 
     // =========================================================================
-    // OBTENER POR ID: Obtiene un pedido específico con sus detalles
+    // OBTENER POR ID: Obtiene un pedido específico validando propiedad si es Cliente
     // =========================================================================
-    public async Task<PedidoRespuestaDto> ObtenerPorIdAsync(int id)
+    public async Task<PedidoRespuestaDto> ObtenerPorIdAsync(
+        int id,
+        int? usuarioActualId = null,
+        string? rolUsuario = null)
     {
         var pedido = await repo.ObtenerPorIdAsync(id);
         if (pedido is null)
             throw new KeyNotFoundException($"No existe el pedido {id}."); // 404
 
+        if (string.Equals(rolUsuario, Roles.Cliente, StringComparison.OrdinalIgnoreCase)
+            && (!usuarioActualId.HasValue || pedido.UsuarioId != usuarioActualId.Value))
+        {
+            throw new UnauthorizedAccessException("No tiene permiso para consultar este pedido."); // 403
+        }
+
         return pedido;
     }
 
     // =========================================================================
-    // CREAR: Aplica reglas de negocio y delega la creación con precios de BD
+    // CREAR: Aplica reglas de negocio (Local vs Domicilio/ParaLlevar) y precios de BD
     // =========================================================================
-    public async Task<PedidoRespuestaDto> CrearPedidoAsync(CrearPedidoDto dto, int? usuarioId)
+    public async Task<PedidoRespuestaDto> CrearPedidoAsync(
+        CrearPedidoDto dto,
+        int? usuarioId,
+        string? rolUsuario = null)
     {
         if (dto is null)
             throw new ArgumentException("Los datos del pedido son obligatorios."); // 400
 
-        if (dto.MesaId <= 0)
-            throw new ArgumentException("Debe especificar una mesa válida."); // 400
-
-        // 1. Validar que la mesa exista en la base de datos
-        var mesa = await mesaRepo.ObtenerPorIdAsync(dto.MesaId);
-        if (mesa is null)
-            throw new KeyNotFoundException($"No existe la mesa {dto.MesaId}."); // 404
-
-        // 2. Validar que la lista de ítems no esté vacía
+        // 1. Validar que la lista de ítems no esté vacía y cantidades > 0
         if (dto.Items is null || dto.Items.Count == 0)
             throw new ArgumentException("El pedido debe contener al menos un plato."); // 400
 
-        // 3. Validar cada ítem (platoId válido y cantidades > 0)
         foreach (var item in dto.Items)
         {
             if (item.PlatoId <= 0)
@@ -57,9 +63,117 @@ public class PedidoServicio(IPedidoRepositorio repo, IMesaRepositorio mesaRepo)
                 throw new ArgumentException($"La cantidad para el plato {item.PlatoId} debe ser mayor a 0."); // 400
         }
 
+        // 2. Determinar modalidad del pedido preservando retrocompatibilidad con mesaId
+        var tipoPedido = ResolverTipoPedido(dto.TipoPedido, dto.MesaId, rolUsuario);
+
+        int? mesaIdValidado = null;
+        if (tipoPedido == TiposPedido.Local)
+        {
+            if (!dto.MesaId.HasValue || dto.MesaId.Value <= 0)
+                throw new ArgumentException("Debe especificar una mesa válida."); // 400
+
+            var mesa = await mesaRepo.ObtenerPorIdAsync(dto.MesaId.Value);
+            if (mesa is null)
+                throw new KeyNotFoundException($"No existe la mesa {dto.MesaId.Value}."); // 404
+
+            mesaIdValidado = dto.MesaId.Value;
+        }
+        else if (dto.MesaId.HasValue)
+        {
+            throw new ArgumentException($"Un pedido de tipo '{tipoPedido}' no debe incluir mesa."); // 400
+        }
+
+        // 3. Cargar usuario autenticado (si existe) para autocompletar contacto/entrega
+        Usuario? usuario = usuarioId.HasValue
+            ? await usuarioRepo.ObtenerPorIdAsync(usuarioId.Value)
+            : null;
+
+        if (string.Equals(rolUsuario, Roles.Cliente, StringComparison.OrdinalIgnoreCase) && usuario is null)
+            throw new UnauthorizedAccessException("La cuenta de cliente no existe o está inactiva."); // 403
+
+        var telefono = LimpiarTexto(dto.TelefonoContacto) ?? usuario?.Telefono;
+        var direccion = LimpiarTexto(dto.DireccionEntrega) ?? usuario?.Direccion;
+        var notas = LimpiarTexto(dto.Notas);
+
+        if (telefono is not null && telefono.Length > 25)
+            throw new ArgumentException("El teléfono de contacto no puede superar los 25 caracteres."); // 400
+        if (direccion is not null && direccion.Length > 250)
+            throw new ArgumentException("La dirección de entrega no puede superar los 250 caracteres."); // 400
+        if (notas is not null && notas.Length > 300)
+            throw new ArgumentException("Las notas no pueden superar los 300 caracteres."); // 400
+
+        if (tipoPedido == TiposPedido.Domicilio)
+        {
+            if (string.IsNullOrWhiteSpace(telefono))
+                throw new ArgumentException("El teléfono de contacto es obligatorio para pedidos a domicilio."); // 400
+            if (string.IsNullOrWhiteSpace(direccion))
+                throw new ArgumentException("La dirección de entrega es obligatoria para pedidos a domicilio."); // 400
+        }
+        else if (tipoPedido == TiposPedido.ParaLlevar && string.IsNullOrWhiteSpace(telefono))
+        {
+            throw new ArgumentException("El teléfono de contacto es obligatorio para pedidos para llevar."); // 400
+        }
+
         var itemsTupla = dto.Items.Select(i => (i.PlatoId, i.Cantidad)).ToList();
-        return await repo.CrearAsync(dto.MesaId, usuarioId, itemsTupla);
+        return await repo.CrearAsync(
+            mesaIdValidado, usuarioId, tipoPedido, telefono, direccion, notas, itemsTupla);
     }
+
+    // =========================================================================
+    // CANCELAR POR CLIENTE: Permite al cliente cancelar su propio pedido si sigue Pendiente
+    // =========================================================================
+    public async Task<PedidoRespuestaDto> CancelarPedidoClienteAsync(int id, int? usuarioId)
+    {
+        if (!usuarioId.HasValue)
+            throw new UnauthorizedAccessException("Usuario no identificado."); // 403
+
+        var pedidoActual = await repo.ObtenerEntidadPorIdAsync(id);
+        if (pedidoActual is null)
+            throw new KeyNotFoundException($"No existe el pedido {id}."); // 404
+
+        if (pedidoActual.UsuarioId != usuarioId.Value)
+            throw new UnauthorizedAccessException("No tiene permiso para cancelar este pedido."); // 403
+
+        if (!string.Equals(pedidoActual.Estado, EstadosPedido.Pendiente, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"Solo se pueden cancelar pedidos en estado '{EstadosPedido.Pendiente}'. Estado actual: '{pedidoActual.Estado}'."); // 409
+        }
+
+        var actualizado = await repo.ActualizarEstadoAsync(id, EstadosPedido.Cancelado);
+        if (actualizado is null)
+            throw new KeyNotFoundException($"No existe el pedido {id}."); // 404
+
+        return actualizado;
+    }
+
+    private static string ResolverTipoPedido(string? tipoInput, int? mesaId, string? rolUsuario)
+    {
+        if (string.IsNullOrWhiteSpace(tipoInput))
+        {
+            if (mesaId.HasValue)
+                return TiposPedido.Local;
+
+            if (string.Equals(rolUsuario, Roles.Cliente, StringComparison.OrdinalIgnoreCase))
+                return TiposPedido.Domicilio;
+
+            throw new ArgumentException("Debe especificar una mesa válida."); // 400
+        }
+
+        var coincidente = TiposPedido.Todos.FirstOrDefault(t =>
+            string.Equals(t, tipoInput.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        if (coincidente is null)
+        {
+            throw new ArgumentException(
+                $"Tipo de pedido '{tipoInput}' inválido. Valores permitidos: {string.Join(", ", TiposPedido.Todos)}."); // 400
+        }
+
+        return coincidente;
+    }
+
+    private static string? LimpiarTexto(string? valor) =>
+        string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
 
     private static readonly Dictionary<string, (string SiguienteEstado, string Accion, string[] RolesPermitidos)> TransicionesAvance =
         new(StringComparer.OrdinalIgnoreCase)

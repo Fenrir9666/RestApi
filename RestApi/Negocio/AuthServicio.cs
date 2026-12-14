@@ -5,7 +5,7 @@ using RestApi.Entidades;
 namespace RestApi.Negocio;
 
 public class AuthServicio(
-    IUsuarioRepositorio repo, TokenServicio tokens)
+    IUsuarioRepositorio repo, TokenServicio tokens, UsuarioServicio usuarios)
 {
     public async Task<LoginRespuesta?> LoginAsync(LoginRequest r)
     {
@@ -20,7 +20,13 @@ public class AuthServicio(
 
         // 3. Todo bien: fabricar el token
         var (token, expira) = tokens.Crear(u);
-        return new LoginRespuesta(token, expira,
-            new UsuarioDto(u.Id, u.Nombre, u.Correo, u.Rol));
+        return new LoginRespuesta(token, expira, UsuarioServicio.ADto(u));
+    }
+
+    public async Task<LoginRespuesta> RegistrarClienteAsync(RegistroClienteRequest r)
+    {
+        var u = await usuarios.RegistrarClienteEntidadAsync(r);
+        var (token, expira) = tokens.Crear(u);
+        return new LoginRespuesta(token, expira, UsuarioServicio.ADto(u));
     }
 }

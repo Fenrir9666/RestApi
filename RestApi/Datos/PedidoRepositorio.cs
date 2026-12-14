@@ -9,12 +9,13 @@ using RestApi.Entidades;
 
 public class PedidoRepositorio(RestauranteContext db) : IPedidoRepositorio
 {
-    public async Task<List<PedidoRespuestaDto>> ListarAsync(DateOnly? fecha = null)
+    public async Task<List<PedidoRespuestaDto>> ListarAsync(DateOnly? fecha = null, int? usuarioId = null)
     {
         IQueryable<Pedido> query = db.Pedidos
             .AsNoTracking()
             .IgnoreQueryFilters()
             .Include(p => p.Mesa)
+            .Include(p => p.Usuario)
             .Include(p => p.Detalles)
                 .ThenInclude(d => d.Plato);
 
@@ -23,6 +24,11 @@ public class PedidoRepositorio(RestauranteContext db) : IPedidoRepositorio
             var inicio = fecha.Value.ToDateTime(TimeOnly.MinValue);
             var fin = inicio.AddDays(1);
             query = query.Where(p => p.Fecha >= inicio && p.Fecha < fin);
+        }
+
+        if (usuarioId.HasValue)
+        {
+            query = query.Where(p => p.UsuarioId == usuarioId.Value);
         }
 
         var pedidos = await query
@@ -38,6 +44,7 @@ public class PedidoRepositorio(RestauranteContext db) : IPedidoRepositorio
             .AsNoTracking()
             .IgnoreQueryFilters()
             .Include(p => p.Mesa)
+            .Include(p => p.Usuario)
             .Include(p => p.Detalles)
                 .ThenInclude(d => d.Plato)
             .FirstOrDefaultAsync(p => p.Id == id);
@@ -52,7 +59,14 @@ public class PedidoRepositorio(RestauranteContext db) : IPedidoRepositorio
             .FirstOrDefaultAsync(p => p.Id == id);
     }
 
-    public async Task<PedidoRespuestaDto> CrearAsync(int mesaId, int? usuarioId, List<(int PlatoId, int Cantidad)> items)
+    public async Task<PedidoRespuestaDto> CrearAsync(
+        int? mesaId,
+        int? usuarioId,
+        string tipoPedido,
+        string? telefonoContacto,
+        string? direccionEntrega,
+        string? notas,
+        List<(int PlatoId, int Cantidad)> items)
     {
         var platoIds = items.Select(i => i.PlatoId).Distinct().ToList();
 
@@ -76,6 +90,10 @@ public class PedidoRepositorio(RestauranteContext db) : IPedidoRepositorio
             UsuarioId = usuarioId,
             Fecha = DateTime.Now,
             Estado = EstadosPedido.Pendiente,
+            TipoPedido = tipoPedido,
+            TelefonoContacto = telefonoContacto,
+            DireccionEntrega = direccionEntrega,
+            Notas = notas,
             Detalles = items.Select(i => new DetallesPedido
             {
                 PlatoId = i.PlatoId,
@@ -87,8 +105,16 @@ public class PedidoRepositorio(RestauranteContext db) : IPedidoRepositorio
         db.Pedidos.Add(pedido);
         await db.SaveChangesAsync();
 
-        // Cargar referencia de mesa para obtener Mesa.Numero en la respuesta
-        await db.Entry(pedido).Reference(p => p.Mesa).LoadAsync();
+        // Cargar referencias opcionales para la respuesta
+        if (mesaId.HasValue)
+        {
+            await db.Entry(pedido).Reference(p => p.Mesa).LoadAsync();
+        }
+
+        if (usuarioId.HasValue)
+        {
+            await db.Entry(pedido).Reference(p => p.Usuario).LoadAsync();
+        }
 
         return MapearADto(pedido, platosDb);
     }
@@ -96,7 +122,9 @@ public class PedidoRepositorio(RestauranteContext db) : IPedidoRepositorio
     public async Task<PedidoRespuestaDto?> ActualizarEstadoAsync(int id, string nuevoEstado)
     {
         var pedido = await db.Pedidos
+            .IgnoreQueryFilters()
             .Include(p => p.Mesa)
+            .Include(p => p.Usuario)
             .Include(p => p.Detalles)
                 .ThenInclude(d => d.Plato)
             .FirstOrDefaultAsync(p => p.Id == id);
@@ -141,7 +169,12 @@ public class PedidoRepositorio(RestauranteContext db) : IPedidoRepositorio
             p.Fecha,
             p.Estado,
             total,
-            detallesDto
+            detallesDto,
+            p.TipoPedido,
+            p.Usuario?.Nombre,
+            p.TelefonoContacto,
+            p.DireccionEntrega,
+            p.Notas
         );
     }
 }

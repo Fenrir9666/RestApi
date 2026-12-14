@@ -81,7 +81,12 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy("Mesero",
         p => p.RequireRole(Roles.Mesero))
     .AddPolicy("Cocina",
-        p => p.RequireRole(Roles.Cocina));
+        p => p.RequireRole(Roles.Cocina))
+    .AddPolicy("Cliente",
+        p => p.RequireRole(Roles.Cliente))
+    .AddPolicy("PersonalOCliente",
+        p => p.RequireRole(Roles.Administrador,
+                           Roles.Mesero, Roles.Cocina, Roles.Cliente));
 
 // Configuración CORS para Angular
 builder.Services.AddCors(o =>

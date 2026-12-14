@@ -9,4 +9,6 @@ public class Usuario
     public string PasswordHash { get; set; } = "";
     public string Rol { get; set; } = "";
     public bool Activo { get; set; } = true;
+    public string? Telefono { get; set; }
+    public string? Direccion { get; set; }
 }

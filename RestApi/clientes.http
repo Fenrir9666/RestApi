@@ -1,0 +1,193 @@
+@RestApi_HostAddress = http://localhost:5007
+
+### =========================================================================
+### 1. AUTO-REGISTRO PÚBLICO DE CLIENTES (POST /auth/registro-cliente)
+### =========================================================================
+
+### Registrar Cliente 1 (devuelve 201 Created con token JWT y datos del cliente)
+# @name registroCliente1
+POST {{RestApi_HostAddress}}/auth/registro-cliente
+Content-Type: application/json
+
+{
+  "nombre": "María Cliente",
+  "correo": "maria.cliente@itq.ec",
+  "password": "Cliente2026*",
+  "telefono": "0991234567",
+  "direccion": "Av. Amazonas N34-12 y República"
+}
+
+###
+@tokenCliente1 = {{registroCliente1.response.body.token}}
+
+### Registrar Cliente 2 (para probar aislamiento entre clientes)
+# @name registroCliente2
+POST {{RestApi_HostAddress}}/auth/registro-cliente
+Content-Type: application/json
+
+{
+  "nombre": "Carlos Cliente",
+  "correo": "carlos.cliente@itq.ec",
+  "password": "Cliente2026*",
+  "telefono": "0987654321",
+  "direccion": "Av. 6 de Diciembre y Eloy Alfaro"
+}
+
+###
+@tokenCliente2 = {{registroCliente2.response.body.token}}
+
+### Error 409: Correo duplicado en registro de cliente
+POST {{RestApi_HostAddress}}/auth/registro-cliente
+Content-Type: application/json
+
+{
+  "nombre": "María Duplicada",
+  "correo": "MARIA.CLIENTE@itq.ec",
+  "password": "Cliente2026*",
+  "telefono": "0991234567",
+  "direccion": "Av. Amazonas N34-12"
+}
+
+### Error 400: Registro sin teléfono o dirección obligatorios
+POST {{RestApi_HostAddress}}/auth/registro-cliente
+Content-Type: application/json
+
+{
+  "nombre": "Sin Dirección",
+  "correo": "sindir@itq.ec",
+  "password": "Cliente2026*",
+  "telefono": "0991234567",
+  "direccion": ""
+}
+
+### =========================================================================
+### 2. LOGIN Y PERFIL DEL CLIENTE (/auth/login, /auth/yo, /auth/perfil)
+### =========================================================================
+
+### Login de cliente existente
+# @name loginCliente1
+POST {{RestApi_HostAddress}}/auth/login
+Content-Type: application/json
+
+{
+  "correo": "maria.cliente@itq.ec",
+  "password": "Cliente2026*"
+}
+
+### Ver mi perfil actual (200 OK)
+GET {{RestApi_HostAddress}}/auth/yo
+Authorization: Bearer {{tokenCliente1}}
+Accept: application/json
+
+### Actualizar teléfono y dirección del perfil (200 OK)
+PUT {{RestApi_HostAddress}}/auth/perfil
+Authorization: Bearer {{tokenCliente1}}
+Content-Type: application/json
+
+{
+  "nombre": "María Cliente Actualizada",
+  "telefono": "0999998888",
+  "direccion": "Av. Shyris N40-200 y Gaspar de Villarroel"
+}
+
+### =========================================================================
+### 3. CREACIÓN DE PEDIDOS POR CLIENTE (POST /pedidos)
+### =========================================================================
+
+### Caso A: Pedido a Domicilio usando datos guardados del perfil (201 Created)
+# @name pedidoDomicilioPerfil
+POST {{RestApi_HostAddress}}/pedidos
+Authorization: Bearer {{tokenCliente1}}
+Content-Type: application/json
+
+{
+  "tipoPedido": "Domicilio",
+  "notas": "Timbre dañado, llamar al llegar",
+  "items": [
+    { "platoId": 2, "cantidad": 2 },
+    { "platoId": 3, "cantidad": 1 }
+  ]
+}
+
+###
+@pedidoDomicilioId = {{pedidoDomicilioPerfil.response.body.id}}
+
+### Caso B: Pedido a Domicilio con dirección alterna puntual (201 Created)
+# @name pedidoDomicilioAlterno
+POST {{RestApi_HostAddress}}/pedidos
+Authorization: Bearer {{tokenCliente1}}
+Content-Type: application/json
+
+{
+  "tipoPedido": "Domicilio",
+  "telefonoContacto": "0981112222",
+  "direccionEntrega": "Oficina Centro Histórico, Calle Chile Oe2-15",
+  "items": [
+    { "platoId": 2, "cantidad": 1 }
+  ]
+}
+
+### Caso C: Pedido en Local desde mesa QR (201 Created)
+POST {{RestApi_HostAddress}}/pedidos
+Authorization: Bearer {{tokenCliente1}}
+Content-Type: application/json
+
+{
+  "mesaId": 1,
+  "items": [
+    { "platoId": 3, "cantidad": 1 }
+  ]
+}
+
+### Error 400: Pedido a domicilio con mesaId incluido
+POST {{RestApi_HostAddress}}/pedidos
+Authorization: Bearer {{tokenCliente1}}
+Content-Type: application/json
+
+{
+  "mesaId": 1,
+  "tipoPedido": "Domicilio",
+  "items": [
+    { "platoId": 2, "cantidad": 1 }
+  ]
+}
+
+### =========================================================================
+### 4. HISTORIAL PROPIO Y SEGURIDAD / AISLAMIENTO (ANTI-IDOR)
+### =========================================================================
+
+### Consultar historial propio del Cliente 1 (200 OK - solo sus pedidos)
+GET {{RestApi_HostAddress}}/pedidos/mis-pedidos
+Authorization: Bearer {{tokenCliente1}}
+Accept: application/json
+
+### Consultar detalle de su propio pedido (200 OK)
+GET {{RestApi_HostAddress}}/pedidos/{{pedidoDomicilioId}}
+Authorization: Bearer {{tokenCliente1}}
+Accept: application/json
+
+### Error 403: Cliente 2 intenta consultar un pedido del Cliente 1
+GET {{RestApi_HostAddress}}/pedidos/{{pedidoDomicilioId}}
+Authorization: Bearer {{tokenCliente2}}
+Accept: application/json
+
+### Error 403: Cliente intenta listar todos los pedidos del restaurante
+GET {{RestApi_HostAddress}}/pedidos
+Authorization: Bearer {{tokenCliente1}}
+Accept: application/json
+
+### Error 403: Cliente intenta avanzar el estado de un pedido
+PATCH {{RestApi_HostAddress}}/pedidos/{{pedidoDomicilioId}}/avanzar
+Authorization: Bearer {{tokenCliente1}}
+
+### Error 403: Cliente 2 intenta cancelar pedido de Cliente 1
+PATCH {{RestApi_HostAddress}}/pedidos/{{pedidoDomicilioId}}/cancelar
+Authorization: Bearer {{tokenCliente2}}
+
+### Cancelar su propio pedido mientras está en Pendiente (200 OK -> Cancelado)
+PATCH {{RestApi_HostAddress}}/pedidos/{{pedidoDomicilioId}}/cancelar
+Authorization: Bearer {{tokenCliente1}}
+
+### Error 409: Intentar cancelar de nuevo un pedido ya Cancelado
+PATCH {{RestApi_HostAddress}}/pedidos/{{pedidoDomicilioId}}/cancelar
+Authorization: Bearer {{tokenCliente1}}

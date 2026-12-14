@@ -37,19 +37,33 @@ public class RestauranteContext(
              .HasForeignKey(d => d.PlatoId);
         });
 
+        mb.Entity<Usuario>(e =>
+        {
+            e.Property(u => u.Telefono).HasMaxLength(25).IsRequired(false);
+            e.Property(u => u.Direccion).HasMaxLength(250).IsRequired(false);
+        });
+
         mb.Entity<Pedido>(e =>
         {
+            e.Property(p => p.TipoPedido)
+             .HasMaxLength(20)
+             .HasDefaultValue(TiposPedido.Local);
+            e.Property(p => p.TelefonoContacto).HasMaxLength(25).IsRequired(false);
+            e.Property(p => p.DireccionEntrega).HasMaxLength(250).IsRequired(false);
+            e.Property(p => p.Notas).HasMaxLength(300).IsRequired(false);
+
             e.HasMany(p => p.Detalles)
              .WithOne()
              .HasForeignKey(d => d.PedidoId);
 
             e.HasOne(p => p.Mesa)
              .WithMany()
-             .HasForeignKey(p => p.MesaId);
+             .IsRequired(false);
 
             e.HasOne(p => p.Usuario)
              .WithMany()
-             .HasForeignKey(p => p.UsuarioId);
+             .HasForeignKey(p => p.UsuarioId)
+             .IsRequired(false);
         });
     }
 

@@ -21,11 +21,30 @@ public static class EstadosPedido
 }
 
 // =============================================================================
+// MODALIDADES VÁLIDAS DE PEDIDO
+// =============================================================================
+public static class TiposPedido
+{
+    public const string Local = "Local";
+    public const string Domicilio = "Domicilio";
+    public const string ParaLlevar = "ParaLlevar";
+
+    public static readonly string[] Todos = [Local, Domicilio, ParaLlevar];
+}
+
+// =============================================================================
 // DTOs PARA CREAR PEDIDO
 // =============================================================================
 public record ItemPedidoCrearDto(int PlatoId, int Cantidad);
 
-public record CrearPedidoDto(int MesaId, List<ItemPedidoCrearDto> Items);
+public record CrearPedidoDto(
+    int? MesaId,
+    List<ItemPedidoCrearDto> Items,
+    string? TipoPedido = null,
+    string? TelefonoContacto = null,
+    string? DireccionEntrega = null,
+    string? Notas = null
+);
 
 // =============================================================================
 // DTO PARA ACTUALIZAR ESTADO DE PEDIDO
@@ -46,11 +65,16 @@ public record DetallePedidoRespuestaDto(
 
 public record PedidoRespuestaDto(
     int Id,
-    int MesaId,
+    int? MesaId,
     int? MesaNumero,
     int? UsuarioId,
     DateTime Fecha,
     string Estado,
     decimal Total,
-    List<DetallePedidoRespuestaDto> Detalles
+    List<DetallePedidoRespuestaDto> Detalles,
+    string TipoPedido = TiposPedido.Local,
+    string? ClienteNombre = null,
+    string? TelefonoContacto = null,
+    string? DireccionEntrega = null,
+    string? Notas = null
 );

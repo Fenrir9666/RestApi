@@ -11,6 +11,10 @@ public class UsuarioRepositorio(RestauranteContext db)
         db.Usuarios.AsNoTracking()
           .OrderBy(u => u.Nombre).ToListAsync();
 
+    public Task<Usuario?> ObtenerPorIdAsync(int id) =>
+        db.Usuarios.FirstOrDefaultAsync(
+            u => u.Id == id && u.Activo);
+
     public Task<Usuario?> ObtenerPorCorreoAsync(string correo) =>
         db.Usuarios.FirstOrDefaultAsync(
             u => u.Correo == correo && u.Activo);
@@ -21,6 +25,12 @@ public class UsuarioRepositorio(RestauranteContext db)
     public async Task AgregarAsync(Usuario u)
     {
         db.Usuarios.Add(u);
+        await db.SaveChangesAsync();
+    }
+
+    public async Task ActualizarAsync(Usuario u)
+    {
+        db.Usuarios.Update(u);
         await db.SaveChangesAsync();
     }
 }

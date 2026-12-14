@@ -11,37 +11,117 @@ public class UsuarioServicio(IUsuarioRepositorio repo)
 
     public async Task<UsuarioDto> RegistrarAsync(RegistroUsuario r)
     {
-        // 1. Validar: cada regla rota es un 400
-        if (string.IsNullOrWhiteSpace(r.Nombre))
-            throw new ArgumentException("El nombre es obligatorio.");
-        if (string.IsNullOrWhiteSpace(r.Correo) || !r.Correo.Contains('@'))
-            throw new ArgumentException("El correo no es válido.");
-        if (r.Password is null || r.Password.Length < 8)
-            throw new ArgumentException("Mínimo 8 caracteres.");
-        if (!Roles.Todos.Contains(r.Rol))
+        if (!Roles.Internos.Contains(r.Rol))
             throw new ArgumentException(
                 "Rol válido: Administrador, Mesero o Cocina.");
-        // …dentro de RegistrarAsync
 
-        // 2. Normalizar: ANA@itq.ec y ana@itq.ec son el mismo
-        var correo = r.Correo.Trim().ToLower();
+        var u = await CrearUsuarioAsync(
+            r.Nombre, r.Correo, r.Password, r.Rol,
+            r.Telefono, r.Direccion, contactoObligatorio: false);
+
+        return ADto(u);
+    }
+
+    internal async Task<Usuario> RegistrarClienteEntidadAsync(RegistroClienteRequest r) =>
+        await CrearUsuarioAsync(
+            r.Nombre, r.Correo, r.Password, Roles.Cliente,
+            r.Telefono, r.Direccion, contactoObligatorio: true);
+
+    public async Task<UsuarioDto> ObtenerPerfilAsync(int usuarioId)
+    {
+        var u = await repo.ObtenerPorIdAsync(usuarioId)
+            ?? throw new KeyNotFoundException($"No existe el usuario {usuarioId}.");
+
+        return ADto(u);
+    }
+
+    public async Task<UsuarioDto> ActualizarPerfilAsync(int usuarioId, ActualizarPerfilRequest r)
+    {
+        var u = await repo.ObtenerPorIdAsync(usuarioId)
+            ?? throw new KeyNotFoundException($"No existe el usuario {usuarioId}.");
+
+        var nombre = ValidarNombre(r.Nombre);
+        var esCliente = string.Equals(u.Rol, Roles.Cliente, StringComparison.OrdinalIgnoreCase);
+        var (telefono, direccion) = ValidarContacto(r.Telefono, r.Direccion, esCliente);
+
+        u.Nombre = nombre;
+        u.Telefono = telefono;
+        u.Direccion = direccion;
+
+        await repo.ActualizarAsync(u);
+        return ADto(u);
+    }
+
+    private async Task<Usuario> CrearUsuarioAsync(
+        string nombreInput,
+        string correoInput,
+        string? password,
+        string rol,
+        string? telefonoInput,
+        string? direccionInput,
+        bool contactoObligatorio)
+    {
+        var nombre = ValidarNombre(nombreInput);
+
+        if (string.IsNullOrWhiteSpace(correoInput) || !correoInput.Contains('@'))
+            throw new ArgumentException("El correo no es válido.");
+        if (password is null || password.Length < 8)
+            throw new ArgumentException("Mínimo 8 caracteres.");
+
+        var (telefono, direccion) = ValidarContacto(
+            telefonoInput, direccionInput, contactoObligatorio);
+
+        // Normalizar: ANA@itq.ec y ana@itq.ec son el mismo
+        var correo = correoInput.Trim().ToLower();
         if (await repo.ExisteCorreoAsync(correo))
             throw new InvalidOperationException(
                 "Ese correo ya está registrado.");      // 409
 
-        // 3. Cifrar y guardar
         var u = new Usuario
         {
-            Nombre = r.Nombre.Trim(),
+            Nombre = nombre,
             Correo = correo,
-            Rol = r.Rol,
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(r.Password)
+            Rol = rol,
+            Activo = true,
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(password),
+            Telefono = telefono,
+            Direccion = direccion
         };
         await repo.AgregarAsync(u);
-        return ADto(u);
-    }   // fin de RegistrarAsync
+        return u;
+    }
+
+    private static string ValidarNombre(string? nombre)
+    {
+        if (string.IsNullOrWhiteSpace(nombre))
+            throw new ArgumentException("El nombre es obligatorio.");
+
+        var limpio = nombre.Trim();
+        if (limpio.Length > 100)
+            throw new ArgumentException("El nombre no puede superar los 100 caracteres.");
+
+        return limpio;
+    }
+
+    private static (string? Telefono, string? Direccion) ValidarContacto(
+        string? telefonoInput, string? direccionInput, bool contactoObligatorio)
+    {
+        var telefono = string.IsNullOrWhiteSpace(telefonoInput) ? null : telefonoInput.Trim();
+        var direccion = string.IsNullOrWhiteSpace(direccionInput) ? null : direccionInput.Trim();
+
+        if (contactoObligatorio && telefono is null)
+            throw new ArgumentException("El teléfono es obligatorio.");
+        if (contactoObligatorio && direccion is null)
+            throw new ArgumentException("La dirección es obligatoria.");
+        if (telefono is not null && telefono.Length > 25)
+            throw new ArgumentException("El teléfono no puede superar los 25 caracteres.");
+        if (direccion is not null && direccion.Length > 250)
+            throw new ArgumentException("La dirección no puede superar los 250 caracteres.");
+
+        return (telefono, direccion);
+    }
 
     // Convierte la entidad en DTO: el hash se queda aquí
-    private static UsuarioDto ADto(Usuario u) =>
-        new(u.Id, u.Nombre, u.Correo, u.Rol);
-}   // fin de UsuarioServiciocontinúa en la siguiente diapositiva…
+    public static UsuarioDto ADto(Usuario u) =>
+        new(u.Id, u.Nombre, u.Correo, u.Rol, u.Telefono, u.Direccion);
+}
