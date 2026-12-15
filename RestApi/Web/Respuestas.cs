@@ -7,6 +7,8 @@ namespace RestApi.Web
 {
     public static class Respuestas
     {
+        public static bool EsDesarrollo { get; set; }
+
         public static async Task<IResult> Manejar(Func<Task<IResult>> accion)
         {
             try
@@ -31,8 +33,25 @@ namespace RestApi.Web
             }
             catch (Exception ex) // Error genérico no controlado
             {
-                return Results.InternalServerError(new { error = "Ocurrió un error inesperado.", detalle = ex.Message }); // 500
+                return ErrorInterno(ex);
             }
+        }
+
+        public static IResult ErrorInterno(Exception? ex = null)
+        {
+            if (EsDesarrollo && ex is not null)
+            {
+                return Results.InternalServerError(new
+                {
+                    error = "Ocurrió un error inesperado.",
+                    detalle = ex.Message
+                });
+            }
+
+            return Results.InternalServerError(new
+            {
+                error = "Ocurrió un error inesperado."
+            });
         }
     }
 }

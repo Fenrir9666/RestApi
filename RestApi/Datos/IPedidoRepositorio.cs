@@ -27,5 +27,8 @@ public interface IPedidoRepositorio
         List<(int PlatoId, int Cantidad)> items);
 
     // Actualizar el estado de un pedido
-    Task<PedidoRespuestaDto?> ActualizarEstadoAsync(int id, string nuevoEstado);
+    Task<PedidoRespuestaDto?> ActualizarEstadoAsync(
+        int id,
+        string nuevoEstado,
+        string estadoEsperado);
 }

@@ -12,8 +12,9 @@ namespace RestApi.Web
             var g = app.MapGroup("/mesas")
            .RequireAuthorization("SoloAdmin");
 
-            g.MapGet("", async (MesaServicio s) =>
-                Results.Ok(await s.ListarAsync()));
+            g.MapGet("", (MesaServicio s) =>
+                Respuestas.Manejar(async () =>
+                    Results.Ok(await s.ListarAsync())));
 
             g.MapGet("/{id:int}", (int id, MesaServicio s) =>
                 Respuestas.Manejar(async () =>
@@ -46,7 +47,8 @@ namespace RestApi.Web
                 Respuestas.Manejar(async () =>
                 {
                     var mesa = await s.ObtenerAsync(id); // 404 si no existe
-                    var url = $"{cfg["App:UrlMenu"]}?mesa={mesa.Numero}";
+                    var urlBase = (cfg["App:UrlMenu"] ?? "https://itqrestaurante.netlify.app/menu").Trim().TrimEnd('/');
+                    var url = $"{urlBase}?mesa={mesa.Numero}";
 
                     using var gen = new QRCodeGenerator();
                     using var datos = gen.CreateQrCode(url, QRCodeGenerator.ECCLevel.Q);

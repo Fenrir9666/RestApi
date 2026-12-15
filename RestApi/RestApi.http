@@ -1,5 +1,18 @@
 @RestApi_HostAddress = http://localhost:5007
 
+### Login Administrador para endpoints protegidos (/categorias y /platos)
+# @name loginAdmin
+POST {{RestApi_HostAddress}}/auth/login
+Content-Type: application/json
+
+{
+  "correo": "admin@itq.ec",
+  "password": "Admin2026*"
+}
+
+###
+@tokenAdmin = {{loginAdmin.response.body.token}}
+
 ### =========================================================================
 ### 1. CATEGORÍAS
 ### =========================================================================
@@ -22,8 +35,9 @@ Accept: application/json
 
 ###
 
-### Registrar nueva categoría
+### Registrar nueva categoría (SoloAdmin)
 POST {{RestApi_HostAddress}}/categorias
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
 {
@@ -34,6 +48,7 @@ Content-Type: application/json
 
 ### Registrar categoría inválida (nombre vacío -> debe retornar 400)
 POST {{RestApi_HostAddress}}/categorias
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
 {
@@ -42,8 +57,9 @@ Content-Type: application/json
 
 ###
 
-### Actualizar categoría existente
+### Actualizar categoría existente (SoloAdmin)
 PUT {{RestApi_HostAddress}}/categorias/1
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
 {
@@ -54,11 +70,13 @@ Content-Type: application/json
 
 ### Intentar eliminar categoría con platos asociados (debe retornar 409 Conflicto)
 DELETE {{RestApi_HostAddress}}/categorias/1
+Authorization: Bearer {{tokenAdmin}}
 
 ###
 
 ### Eliminar categoría sin platos asociados (debe retornar 204)
 DELETE {{RestApi_HostAddress}}/categorias/4
+Authorization: Bearer {{tokenAdmin}}
 
 
 ### =========================================================================
@@ -83,21 +101,25 @@ Accept: application/json
 
 ###
 
-### Registrar nuevo plato
+### Registrar nuevo plato (SoloAdmin, incluye imagenUrl y stock)
 POST {{RestApi_HostAddress}}/platos
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
 {
   "nombre": "Caldo de Gallina",
   "descripcion": "Caldo criollo con presa y yuca",
   "precio": 5.50,
-  "categoriaId": 1
+  "categoriaId": 1,
+  "imagenUrl": "https://placehold.co/600x400?text=Caldo+de+Gallina",
+  "stock": 20
 }
 
 ###
 
 ### Registrar plato con precio inválido (debe retornar 400)
 POST {{RestApi_HostAddress}}/platos
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
 {
@@ -109,8 +131,24 @@ Content-Type: application/json
 
 ###
 
+### Registrar plato con imagenUrl insegura (debe retornar 400)
+POST {{RestApi_HostAddress}}/platos
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "nombre": "Plato XSS",
+  "descripcion": "URL inválida",
+  "precio": 4.00,
+  "categoriaId": 1,
+  "imagenUrl": "javascript:alert(1)"
+}
+
+###
+
 ### Registrar plato con categoría inexistente (debe retornar 400)
 POST {{RestApi_HostAddress}}/platos
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
 {
@@ -122,8 +160,9 @@ Content-Type: application/json
 
 ###
 
-### Actualizar plato existente
+### Actualizar plato existente (SoloAdmin)
 PUT {{RestApi_HostAddress}}/platos/1
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
 {
@@ -131,13 +170,16 @@ Content-Type: application/json
   "descripcion": "Pescado y camarón",
   "precio": 8.50,
   "categoriaId": 1,
+  "imagenUrl": "https://placehold.co/600x400?text=Encebollado+Mixto",
+  "stock": 30,
   "disponible": true
 }
 
 ###
 
-### Eliminar plato (Baja lógica, debe retornar 204)
+### Eliminar plato (Baja lógica, SoloAdmin, debe retornar 204)
 DELETE {{RestApi_HostAddress}}/platos/1
+Authorization: Bearer {{tokenAdmin}}
 
 ###
 

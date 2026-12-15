@@ -9,6 +9,7 @@ public interface IUsuarioRepositorio
 {
     Task<List<Usuario>> ListarAsync();
     Task<Usuario?> ObtenerPorIdAsync(int id);
+    Task<bool> EstaActivoAsync(int id);
     Task<Usuario?> ObtenerPorCorreoAsync(string correo);
     Task<bool> ExisteCorreoAsync(string correo);
     Task AgregarAsync(Usuario u);

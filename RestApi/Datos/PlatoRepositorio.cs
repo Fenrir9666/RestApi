@@ -15,7 +15,7 @@
 
         // SQL base con JOIN corregido apuntando a la tabla 'Categorias' y usando un alias claro
         private const string SelectConCategoria = @"
-            SELECT p.Id, p.Nombre, p.Descripcion, p.Precio, p.CategoriaId, c.Nombre AS NombreCategoria 
+            SELECT p.Id, p.Nombre, p.Descripcion, p.Precio, p.CategoriaId, c.Nombre AS NombreCategoria, p.ImagenUrl, p.Stock, p.Disponible
             FROM Platos p
             INNER JOIN Categorias c ON c.Id = p.CategoriaId";
 
@@ -43,7 +43,10 @@
                     Descripcion = dr.IsDBNull(dr.GetOrdinal("Descripcion")) ? string.Empty : dr.GetString(dr.GetOrdinal("Descripcion")),
                     Precio = dr.GetDecimal(dr.GetOrdinal("Precio")),
                     CategoriaId = dr.GetInt32(dr.GetOrdinal("CategoriaId")),
-                    Categoria = dr.IsDBNull(dr.GetOrdinal("NombreCategoria")) ? string.Empty : dr.GetString(dr.GetOrdinal("NombreCategoria"))
+                    Categoria = dr.IsDBNull(dr.GetOrdinal("NombreCategoria")) ? string.Empty : dr.GetString(dr.GetOrdinal("NombreCategoria")),
+                    ImagenUrl = dr.IsDBNull(dr.GetOrdinal("ImagenUrl")) ? null : dr.GetString(dr.GetOrdinal("ImagenUrl")),
+                    Stock = dr.IsDBNull(dr.GetOrdinal("Stock")) ? 0 : dr.GetInt32(dr.GetOrdinal("Stock")),
+                    Disponible = dr.GetBoolean(dr.GetOrdinal("Disponible"))
                 });
             }
             return lista;
@@ -68,12 +71,15 @@
             await cn.OpenAsync();
 
             var cmd = new SqlCommand(
-                "INSERT INTO Platos (Nombre, Descripcion, Precio, CategoriaId) OUTPUT INSERTED.Id VALUES (@nombre, @descripcion, @precio, @cat)", cn);
+                "INSERT INTO Platos (Nombre, Descripcion, Precio, CategoriaId, ImagenUrl, Stock, Disponible) OUTPUT INSERTED.Id VALUES (@nombre, @descripcion, @precio, @cat, @imagenUrl, @stock, @disponible)", cn);
 
             cmd.Parameters.AddWithValue("@nombre", p.Nombre);
             cmd.Parameters.AddWithValue("@descripcion", (object?)p.Descripcion ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@precio", p.Precio);
             cmd.Parameters.AddWithValue("@cat", p.CategoriaId);
+            cmd.Parameters.AddWithValue("@imagenUrl", (object?)p.ImagenUrl ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@stock", p.Stock ?? 50);
+            cmd.Parameters.AddWithValue("@disponible", p.Disponible);
 
             var result = await cmd.ExecuteScalarAsync();
             return result != null ? (int)result : 0;
@@ -91,6 +97,8 @@
                       Descripcion = @descripcion,
                       Precio = @precio,
                       CategoriaId = @cat,
+                      ImagenUrl = @imagenUrl,
+                      Stock = COALESCE(@stock, Stock),
                       Disponible = @disponible
                   WHERE Id = @id", cn);
 
@@ -99,6 +107,8 @@
             cmd.Parameters.AddWithValue("@descripcion", (object?)p.Descripcion ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@precio", p.Precio);
             cmd.Parameters.AddWithValue("@cat", p.CategoriaId);
+            cmd.Parameters.AddWithValue("@imagenUrl", (object?)p.ImagenUrl ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@stock", (object?)p.Stock ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@disponible", p.Disponible);
 
             int filasAfectadas = await cmd.ExecuteNonQueryAsync();

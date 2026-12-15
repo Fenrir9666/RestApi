@@ -13,8 +13,8 @@ public static class UsuarioEndpoints
                    .RequireAuthorization("SoloAdmin");
 
         // GET /usuarios → 200 · sin token 401 · otro rol 403
-        g.MapGet("", async (UsuarioServicio s) =>
-            Results.Ok(await s.ListarAsync()));
+        g.MapGet("", (UsuarioServicio s) =>
+            Respuestas.Manejar(async () => Results.Ok(await s.ListarAsync())));
 
         // El POST de ayer se mudó a /auth/registro
     }

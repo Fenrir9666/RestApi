@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using QRCoder;
@@ -6,10 +7,32 @@ using RestApi.Datos;
 using RestApi.Entidades;
 using RestApi.Negocio;
 using RestApi.Web;
+using System.Security.Claims;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 var cn = builder.Configuration.GetConnectionString("Restaurante");
+var jwt = builder.Configuration.GetSection("Jwt");
+var jwtIssuer = jwt["Issuer"];
+var jwtAudience = jwt["Audience"];
+var jwtKey = jwt["Key"];
+var jwtExpirationMinutes = jwt.GetValue<int?>("MinutosExpiracion");
+
+if (string.IsNullOrWhiteSpace(cn))
+{
+    throw new InvalidOperationException(
+        "Falta ConnectionStrings:Restaurante. Configúrala mediante User Secrets en desarrollo o una variable de entorno en producción.");
+}
+
+if (string.IsNullOrWhiteSpace(jwtIssuer) ||
+    string.IsNullOrWhiteSpace(jwtAudience) ||
+    string.IsNullOrWhiteSpace(jwtKey) ||
+    Encoding.UTF8.GetByteCount(jwtKey) < 32 ||
+    jwtExpirationMinutes is null or <= 0)
+{
+    throw new InvalidOperationException(
+        "La configuración Jwt está incompleta o es inválida. Define Issuer, Audience, una Key de al menos 32 bytes y MinutosExpiracion positivo.");
+}
 
 // Plato Servicio
 builder.Services.AddScoped<IPlatoRepositorio, PlatoRepositorio>();
@@ -46,9 +69,6 @@ builder.Services.AddDbContext<RestauranteContext>(o =>
     o.LogTo(Console.WriteLine, LogLevel.Information);
 });
 
-// Configuración JWT
-var jwt = builder.Configuration.GetSection("Jwt");
-
 // Servicio de autenticación
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -58,16 +78,36 @@ builder.Services
         o.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
-            ValidIssuer = jwt["Issuer"],
+            ValidIssuer = jwtIssuer,
             ValidateAudience = true,
-            ValidAudience = jwt["Audience"],
+            ValidAudience = jwtAudience,
             ValidateLifetime = true,
             ClockSkew = TimeSpan.Zero,
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(jwt["Key"]!)),
+                Encoding.UTF8.GetBytes(jwtKey)),
             NameClaimType = "name",
             RoleClaimType = "role"
+        };
+        o.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async ctx =>
+            {
+                var claimSub = ctx.Principal?.FindFirstValue("sub")
+                    ?? ctx.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+
+                if (!int.TryParse(claimSub, out var userId))
+                {
+                    ctx.Fail("Token sin identificador de usuario válido.");
+                    return;
+                }
+
+                var repo = ctx.HttpContext.RequestServices.GetRequiredService<IUsuarioRepositorio>();
+                if (!await repo.EstaActivoAsync(userId))
+                {
+                    ctx.Fail("La cuenta de usuario no existe o está inactiva.");
+                }
+            }
         };
     });
 
@@ -88,14 +128,41 @@ builder.Services.AddAuthorizationBuilder()
         p => p.RequireRole(Roles.Administrador,
                            Roles.Mesero, Roles.Cocina, Roles.Cliente));
 
-// Configuración CORS para Angular
+// Configuración CORS para Angular (configurable por appsettings / variables de entorno)
+var origenesCors = (builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [])
+    .Where(url => !string.IsNullOrWhiteSpace(url))
+    .Select(url => url.Trim().TrimEnd('/'))
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray();
+
+if (origenesCors.Length == 0)
+{
+    origenesCors = ["http://localhost:4200", "https://itqrestaurante.netlify.app"];
+}
+
 builder.Services.AddCors(o =>
     o.AddPolicy("Angular", p => p
-        .WithOrigins("http://localhost:4200")
+        .WithOrigins(origenesCors)
         .AllowAnyHeader()
         .AllowAnyMethod()));
 
 var app = builder.Build();
+
+Respuestas.EsDesarrollo = app.Environment.IsDevelopment();
+
+// Manejador global para excepciones fuera de Respuestas.Manejar (p. ej. JSON malformado)
+app.UseExceptionHandler(errorApp =>
+{
+    errorApp.Run(async context =>
+    {
+        var ex = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+        var result = ex is BadHttpRequestException badReq
+            ? Results.BadRequest(new { error = badReq.Message })
+            : Respuestas.ErrorInterno(ex);
+
+        await result.ExecuteAsync(context);
+    });
+});
 
 // Orden de middlewares (CORS -> Auth -> Autorización -> Endpoints)
 app.UseCors("Angular");

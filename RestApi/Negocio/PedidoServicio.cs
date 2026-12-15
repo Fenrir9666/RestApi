@@ -114,7 +114,10 @@ public class PedidoServicio(
             throw new ArgumentException("El teléfono de contacto es obligatorio para pedidos para llevar."); // 400
         }
 
-        var itemsTupla = dto.Items.Select(i => (i.PlatoId, i.Cantidad)).ToList();
+        var itemsTupla = dto.Items
+            .GroupBy(i => i.PlatoId)
+            .Select(g => (PlatoId: g.Key, Cantidad: g.Sum(x => x.Cantidad)))
+            .ToList();
         return await repo.CrearAsync(
             mesaIdValidado, usuarioId, tipoPedido, telefono, direccion, notas, itemsTupla);
     }
@@ -140,7 +143,10 @@ public class PedidoServicio(
                 $"Solo se pueden cancelar pedidos en estado '{EstadosPedido.Pendiente}'. Estado actual: '{pedidoActual.Estado}'."); // 409
         }
 
-        var actualizado = await repo.ActualizarEstadoAsync(id, EstadosPedido.Cancelado);
+        var actualizado = await repo.ActualizarEstadoAsync(
+            id,
+            EstadosPedido.Cancelado,
+            pedidoActual.Estado);
         if (actualizado is null)
             throw new KeyNotFoundException($"No existe el pedido {id}."); // 404
 
@@ -212,7 +218,10 @@ public class PedidoServicio(
                 $"El rol '{rolUsuario ?? "desconocido"}' no tiene permiso para la acción '{transicion.Accion}' (transición '{pedidoActual.Estado}' -> '{transicion.SiguienteEstado}'). Permitido solo para: {string.Join(", ", transicion.RolesPermitidos)}."); // 403
         }
 
-        var actualizado = await repo.ActualizarEstadoAsync(id, transicion.SiguienteEstado);
+        var actualizado = await repo.ActualizarEstadoAsync(
+            id,
+            transicion.SiguienteEstado,
+            pedidoActual.Estado);
         if (actualizado is null)
             throw new KeyNotFoundException($"No existe el pedido {id}."); // 404
 
@@ -220,9 +229,12 @@ public class PedidoServicio(
     }
 
     // =========================================================================
-    // CAMBIAR ESTADO: Valida transiciones y reglas de ciclo de vida del pedido
+    // CAMBIAR ESTADO: Valida transiciones, roles permitidos y ciclo de vida del pedido
     // =========================================================================
-    public async Task<PedidoRespuestaDto> CambiarEstadoAsync(int id, string? nuevoEstado)
+    public async Task<PedidoRespuestaDto> CambiarEstadoAsync(
+        int id,
+        string? nuevoEstado,
+        string? rolUsuario = null)
     {
         if (string.IsNullOrWhiteSpace(nuevoEstado))
             throw new ArgumentException("El nuevo estado es obligatorio."); // 400
@@ -258,15 +270,33 @@ public class PedidoServicio(
                 $"El pedido ya se encuentra en estado '{pedidoActual.Estado}'."); // 409
         }
 
-        // 5. Validar flujo de transiciones permitidas
+        // 5. Validar flujo de transiciones permitidas y permisos por rol
         ValidarTransicion(pedidoActual.Estado, estadoCoincidente);
+        ValidarRolTransicion(pedidoActual.Estado, estadoCoincidente, rolUsuario);
 
-        var actualizado = await repo.ActualizarEstadoAsync(id, estadoCoincidente);
+        var actualizado = await repo.ActualizarEstadoAsync(
+            id,
+            estadoCoincidente,
+            pedidoActual.Estado);
         if (actualizado is null)
             throw new KeyNotFoundException($"No existe el pedido {id}."); // 404
 
         return actualizado;
     }
+
+    private static readonly Dictionary<(string EstadoActual, string NuevoEstado), string[]> RolesTransicionEstado =
+        new()
+        {
+            [(EstadosPedido.Pendiente, EstadosPedido.Confirmado)] = [Roles.Mesero, Roles.Administrador],
+            [(EstadosPedido.Pendiente, EstadosPedido.Cancelado)] = [Roles.Mesero, Roles.Administrador],
+            [(EstadosPedido.Confirmado, EstadosPedido.EnPreparacion)] = [Roles.Cocina, Roles.Administrador],
+            [(EstadosPedido.Confirmado, EstadosPedido.Cancelado)] = [Roles.Administrador],
+            [(EstadosPedido.EnPreparacion, EstadosPedido.Listo)] = [Roles.Cocina, Roles.Administrador],
+            [(EstadosPedido.EnPreparacion, EstadosPedido.Cancelado)] = [Roles.Administrador],
+            [(EstadosPedido.Listo, EstadosPedido.Entregado)] = [Roles.Mesero, Roles.Administrador],
+            [(EstadosPedido.Listo, EstadosPedido.Cancelado)] = [Roles.Administrador],
+            [(EstadosPedido.Entregado, EstadosPedido.Pagado)] = [Roles.Mesero, Roles.Administrador]
+        };
 
     private static void ValidarTransicion(string estadoActual, string nuevoEstado)
     {
@@ -286,6 +316,27 @@ public class PedidoServicio(
                 throw new InvalidOperationException(
                     $"No se permite cambiar el estado de '{estadoActual}' a '{nuevoEstado}'. Transiciones válidas: {string.Join(", ", estadosPermitidos)}."); // 409
             }
+        }
+    }
+
+    private static void ValidarRolTransicion(string estadoActual, string nuevoEstado, string? rolUsuario)
+    {
+        var actual = EstadosPedido.Todos.FirstOrDefault(e =>
+            string.Equals(e, estadoActual, StringComparison.OrdinalIgnoreCase));
+        var siguiente = EstadosPedido.Todos.FirstOrDefault(e =>
+            string.Equals(e, nuevoEstado, StringComparison.OrdinalIgnoreCase));
+
+        if (actual is null || siguiente is null)
+            return;
+
+        if (!RolesTransicionEstado.TryGetValue((actual, siguiente), out var rolesPermitidos))
+            return;
+
+        if (string.IsNullOrWhiteSpace(rolUsuario) ||
+            !rolesPermitidos.Contains(rolUsuario.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            throw new UnauthorizedAccessException(
+                $"El rol '{rolUsuario ?? "desconocido"}' no tiene permiso para cambiar el pedido de '{actual}' a '{siguiente}'. Permitido solo para: {string.Join(", ", rolesPermitidos)}."); // 403
         }
     }
 }

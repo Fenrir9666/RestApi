@@ -13,10 +13,11 @@ public static class AuthEndpoints
         var g = app.MapGroup("/auth");
 
         // LOGIN: público → 200 con el token, o 401
-        g.MapPost("/login", async (LoginRequest r, AuthServicio s) =>
-            await s.LoginAsync(r) is { } res
-                ? Results.Ok(res)
-                : Results.Unauthorized());
+        g.MapPost("/login", (LoginRequest r, AuthServicio s) =>
+            Respuestas.Manejar(async () =>
+                await s.LoginAsync(r) is { } res
+                    ? Results.Ok(res)
+                    : Results.Unauthorized()));
         // …dentro de MapAuthEndpoints
 
         // REGISTRO: solo el administrador crea cuentas (incluye personal)

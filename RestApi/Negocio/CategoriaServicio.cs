@@ -44,13 +44,10 @@
         // =========================================================================
         public async Task<int> RegistrarCategoriaAsync(Categoria categoria)
         {
-            if (string.IsNullOrWhiteSpace(categoria.Nombre))
-                throw new ArgumentException("El nombre de la categoría no puede estar vacío.");
+            categoria.Nombre = ValidarNombre(categoria.Nombre);
 
-            if (categoria.Nombre.Length > 100)
-                throw new ArgumentException("El nombre no puede superar los 100 caracteres.");
-
-            categoria.Nombre = categoria.Nombre.Trim();
+            if (await _repo.ExisteNombreAsync(categoria.Nombre))
+                throw new InvalidOperationException($"Ya existe la categoría '{categoria.Nombre}'.");
 
             return await _repo.AgregarAsync(categoria);
         }
@@ -60,25 +57,32 @@
         // =========================================================================
         public async Task ActualizarAsync(Categoria c)
         {
-            // Corregido: Se cambió 'p.Id' por 'c.Id'
             if (c.Id <= 0)
                 throw new ArgumentException("Debe indicar una categoría válida.");
 
-            if (string.IsNullOrWhiteSpace(c.Nombre))
-                throw new ArgumentException("El nombre de la categoría es obligatorio.");
+            c.Nombre = ValidarNombre(c.Nombre);
 
-            if (c.Nombre.Length > 100)
-                throw new ArgumentException("El nombre no puede superar los 100 caracteres.");
+            if (await _repo.ExisteNombreAsync(c.Nombre, c.Id))
+                throw new InvalidOperationException($"Ya existe la categoría '{c.Nombre}'.");
 
-            c.Nombre = c.Nombre.Trim();
-
-            // Corregido: Se cambió '_repo.ActualizarAsync(p)' por '_repo.ActualizarAsync(c)'
             var actualizado = await _repo.ActualizarAsync(c);
 
             if (!actualizado)
             {
                 throw new KeyNotFoundException($"No existe la categoría con el ID {c.Id}.");
             }
+        }
+
+        private static string ValidarNombre(string? nombre)
+        {
+            if (string.IsNullOrWhiteSpace(nombre))
+                throw new ArgumentException("El nombre de la categoría es obligatorio.");
+
+            var limpio = nombre.Trim();
+            if (limpio.Length > 100)
+                throw new ArgumentException("El nombre no puede superar los 100 caracteres.");
+
+            return limpio;
         }
 
         // =========================================================================

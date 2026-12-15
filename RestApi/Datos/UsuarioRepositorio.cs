@@ -15,6 +15,10 @@ public class UsuarioRepositorio(RestauranteContext db)
         db.Usuarios.FirstOrDefaultAsync(
             u => u.Id == id && u.Activo);
 
+    public Task<bool> EstaActivoAsync(int id) =>
+        db.Usuarios.AsNoTracking().AnyAsync(
+            u => u.Id == id && u.Activo);
+
     public Task<Usuario?> ObtenerPorCorreoAsync(string correo) =>
         db.Usuarios.FirstOrDefaultAsync(
             u => u.Correo == correo && u.Activo);

@@ -1,0 +1,642 @@
+{
+  "info": {
+    "_postman_id": "a6f7e2d1-3489-4c1b-9a22-8f7a6c5d1001",
+    "name": "Restaurante ITQ - RestApi",
+    "description": "Colección de pruebas para RestApi (.NET 10 Minimal API + SQL Server). Configura las variables baseUrl y credenciales de prueba antes de ejecutar.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5007" },
+    { "key": "adminEmail", "value": "admin@restaurante.local" },
+    { "key": "adminPassword", "value": "CambiarPorClaveAdmin" },
+    { "key": "meseroEmail", "value": "mesero@restaurante.local" },
+    { "key": "meseroPassword", "value": "CambiarPorClaveMesero" },
+    { "key": "cocinaEmail", "value": "cocina@restaurante.local" },
+    { "key": "cocinaPassword", "value": "CambiarPorClaveCocina" },
+    { "key": "tokenAdmin", "value": "" },
+    { "key": "tokenMesero", "value": "" },
+    { "key": "tokenCocina", "value": "" },
+    { "key": "tokenCliente1", "value": "" },
+    { "key": "tokenCliente2", "value": "" },
+    { "key": "categoriaId", "value": "1" },
+    { "key": "platoId", "value": "1" },
+    { "key": "mesaId", "value": "1" },
+    { "key": "pedidoId", "value": "1" },
+    { "key": "pedidoClienteId", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "1. Autenticación y Usuarios",
+      "item": [
+        {
+          "name": "Login Administrador (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "if (json.token) pm.collectionVariables.set('tokenAdmin', json.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Registrar Personal Mesero (201 - SoloAdmin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenAdmin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Ana Mesera\",\n  \"correo\": \"{{meseroEmail}}\",\n  \"password\": \"{{meseroPassword}}\",\n  \"rol\": \"Mesero\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/registro"
+          }
+        },
+        {
+          "name": "Registrar Personal Cocina (201 - SoloAdmin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenAdmin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Carlos Cocina\",\n  \"correo\": \"{{cocinaEmail}}\",\n  \"password\": \"{{cocinaPassword}}\",\n  \"rol\": \"Cocina\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/registro"
+          }
+        },
+        {
+          "name": "Login Mesero (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "if (json.token) pm.collectionVariables.set('tokenMesero', json.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo\": \"{{meseroEmail}}\",\n  \"password\": \"{{meseroPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login Cocina (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "if (json.token) pm.collectionVariables.set('tokenCocina', json.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo\": \"{{cocinaEmail}}\",\n  \"password\": \"{{cocinaPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Auto-registro Cliente 1 (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "if (json.token) pm.collectionVariables.set('tokenCliente1', json.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"María Cliente\",\n  \"correo\": \"maria.cliente.test@itq.local\",\n  \"password\": \"ClienteClave#2026\",\n  \"telefono\": \"0991234567\",\n  \"direccion\": \"Av. Amazonas N34-12\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/registro-cliente"
+          }
+        },
+        {
+          "name": "Auto-registro Cliente 2 (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "if (json.token) pm.collectionVariables.set('tokenCliente2', json.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Pedro Cliente\",\n  \"correo\": \"pedro.cliente.test@itq.local\",\n  \"password\": \"ClienteClave#2026\",\n  \"telefono\": \"0987654321\",\n  \"direccion\": \"Av. 6 de Diciembre\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/registro-cliente"
+          }
+        },
+        {
+          "name": "Mi Perfil /auth/yo (200)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenCliente1}}" }],
+            "url": "{{baseUrl}}/auth/yo"
+          }
+        },
+        {
+          "name": "Listar Usuarios (200 - SoloAdmin)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenAdmin}}" }],
+            "url": "{{baseUrl}}/usuarios"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Categorías",
+      "item": [
+        {
+          "name": "Listar Categorías (200 Público)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/categorias"
+          }
+        },
+        {
+          "name": "Crear Categoría sin Token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"nombre\": \"Sin Permiso\"\n}" },
+            "url": "{{baseUrl}}/categorias"
+          }
+        },
+        {
+          "name": "Crear Categoría (201 - SoloAdmin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "if (json.id) pm.collectionVariables.set('categoriaId', json.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenAdmin}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"nombre\": \"Entradas Especiales\"\n}" },
+            "url": "{{baseUrl}}/categorias"
+          }
+        },
+        {
+          "name": "Crear Categoría Duplicada (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status 409', () => pm.response.to.have.status(409));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenAdmin}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"nombre\": \"Entradas Especiales\"\n}" },
+            "url": "{{baseUrl}}/categorias"
+          }
+        },
+        {
+          "name": "Actualizar Categoría (204 - SoloAdmin)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenAdmin}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"nombre\": \"Entradas Gourmet\"\n}" },
+            "url": "{{baseUrl}}/categorias/{{categoriaId}}"
+          }
+        },
+        {
+          "name": "Eliminar Categoría (204 - SoloAdmin)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenAdmin}}" }],
+            "url": "{{baseUrl}}/categorias/{{categoriaId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Platos (ImagenUrl y Stock)",
+      "item": [
+        {
+          "name": "Listar Platos Disponibles (200 Público)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/platos"
+          }
+        },
+        {
+          "name": "Crear Plato con Imagen y Stock (201 - SoloAdmin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "if (json.id) pm.collectionVariables.set('platoId', json.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenAdmin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Ceviche de Camarón\",\n  \"descripcion\": \"Con chifles y canguil\",\n  \"precio\": 8.50,\n  \"categoriaId\": 1,\n  \"imagenUrl\": \"https://placehold.co/600x400?text=Ceviche\",\n  \"stock\": 5\n}"
+            },
+            "url": "{{baseUrl}}/platos"
+          }
+        },
+        {
+          "name": "Crear Plato con ImagenUrl Insegura (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenAdmin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Plato Inválido\",\n  \"precio\": 5.00,\n  \"categoriaId\": 1,\n  \"imagenUrl\": \"javascript:alert(1)\",\n  \"stock\": 10\n}"
+            },
+            "url": "{{baseUrl}}/platos"
+          }
+        },
+        {
+          "name": "Obtener Plato por ID (200)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/platos/{{platoId}}"
+          }
+        },
+        {
+          "name": "Actualizar Plato con Imagen y Stock (204 - SoloAdmin)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenAdmin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Ceviche Mixto\",\n  \"descripcion\": \"Camarón y pescado fresco\",\n  \"precio\": 9.50,\n  \"categoriaId\": 1,\n  \"imagenUrl\": \"https://placehold.co/600x400?text=Ceviche+Mixto\",\n  \"stock\": 4,\n  \"disponible\": true\n}"
+            },
+            "url": "{{baseUrl}}/platos/{{platoId}}"
+          }
+        },
+        {
+          "name": "Eliminar Plato Baja Lógica (204 - SoloAdmin)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenAdmin}}" }],
+            "url": "{{baseUrl}}/platos/{{platoId}}"
+          }
+        },
+        {
+          "name": "Consultar Plato Eliminado (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status 404', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/platos/{{platoId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Mesas y QR",
+      "item": [
+        {
+          "name": "Listar Mesas (200 - SoloAdmin)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenAdmin}}" }],
+            "url": "{{baseUrl}}/mesas"
+          }
+        },
+        {
+          "name": "Obtener QR de Mesa (200 PNG - SoloAdmin)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenAdmin}}" }],
+            "url": "{{baseUrl}}/mesas/{{mesaId}}/qr"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Pedidos y Flujo de Estados",
+      "item": [
+        {
+          "name": "Crear Pedido Local (201 - Precio y Stock en Servidor)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "if (json.id) pm.collectionVariables.set('pedidoId', json.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenMesero}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mesaId\": 1,\n  \"items\": [\n    { \"platoId\": 1, \"cantidad\": 2 }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/pedidos"
+          }
+        },
+        {
+          "name": "Crear Pedido con Stock Insuficiente (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status 409', () => pm.response.to.have.status(409));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenMesero}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mesaId\": 1,\n  \"items\": [\n    { \"platoId\": 1, \"cantidad\": 99999 }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/pedidos"
+          }
+        },
+        {
+          "name": "Crear Pedido con Mesa Inexistente (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status 404', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenMesero}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mesaId\": 9999,\n  \"items\": [\n    { \"platoId\": 1, \"cantidad\": 1 }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/pedidos"
+          }
+        },
+        {
+          "name": "Avanzar Pedido (Pendiente -> Confirmado con Mesero 200)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenMesero}}" }],
+            "url": "{{baseUrl}}/pedidos/{{pedidoId}}/avanzar"
+          }
+        },
+        {
+          "name": "Cocina Intenta Forzar Cancelado vía /estado (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status 403', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenCocina}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"estado\": \"Cancelado\"\n}" },
+            "url": "{{baseUrl}}/pedidos/{{pedidoId}}/estado"
+          }
+        },
+        {
+          "name": "Cliente 1 Crea Pedido Domicilio (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "if (json.id) pm.collectionVariables.set('pedidoClienteId', json.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenCliente1}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipoPedido\": \"Domicilio\",\n  \"items\": [\n    { \"platoId\": 1, \"cantidad\": 1 }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/pedidos"
+          }
+        },
+        {
+          "name": "Cliente 2 Intenta Consultar Pedido de Cliente 1 (403 Anti-IDOR)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status 403', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenCliente2}}" }],
+            "url": "{{baseUrl}}/pedidos/{{pedidoClienteId}}"
+          }
+        },
+        {
+          "name": "Cliente 1 Cancela su Pedido y Repone Stock (200)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenCliente1}}" }],
+            "url": "{{baseUrl}}/pedidos/{{pedidoClienteId}}/cancelar"
+          }
+        },
+        {
+          "name": "Cliente 1 Intenta Re-cancelar Pedido (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status 409', () => pm.response.to.have.status(409));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenCliente1}}" }],
+            "url": "{{baseUrl}}/pedidos/{{pedidoClienteId}}/cancelar"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Reportes",
+      "item": [
+        {
+          "name": "Reporte del Día (200 - SoloAdmin)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenAdmin}}" }],
+            "url": "{{baseUrl}}/reportes/dia"
+          }
+        },
+        {
+          "name": "Reporte del Día con Mesero (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status 403', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenMesero}}" }],
+            "url": "{{baseUrl}}/reportes/dia"
+          }
+        }
+      ]
+    }
+  ]
+}

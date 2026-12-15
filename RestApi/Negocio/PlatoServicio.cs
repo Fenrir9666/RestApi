@@ -51,6 +51,8 @@
         public async Task<int> RegistrarPlatoAsync(Plato p)
         {
             await ValidarAsync(p);
+            p.Stock ??= 50;
+            p.Disponible = true;
             return await repo.AgregarAsync(p);
         }
 
@@ -94,6 +96,9 @@
             if (p.Precio <= 0)
                 throw new ArgumentException("El precio debe ser mayor a 0."); // 400
 
+            if (p.Stock is < 0)
+                throw new ArgumentException("El stock no puede ser negativo."); // 400
+
             if (p.CategoriaId <= 0)
                 throw new ArgumentException("Debe indicar una categoría válida."); // 400
 
@@ -108,6 +113,30 @@
 
             p.Nombre = p.Nombre.Trim();
             p.Descripcion = (p.Descripcion ?? "").Trim();
+            p.ImagenUrl = ValidarImagenUrl(p.ImagenUrl);
+        }
+
+        private static string? ValidarImagenUrl(string? imagenUrl)
+        {
+            if (string.IsNullOrWhiteSpace(imagenUrl))
+                return null;
+
+            var url = imagenUrl.Trim();
+            if (url.Length > 500)
+                throw new ArgumentException("La URL de la imagen no puede superar los 500 caracteres."); // 400
+
+            if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            {
+                if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+                    throw new ArgumentException("La URL de la imagen debe usar protocolo http o https."); // 400
+
+                return url;
+            }
+
+            if (url.StartsWith('/') && !url.StartsWith("//") && !url.Contains(".."))
+                return url;
+
+            throw new ArgumentException("La URL de la imagen debe ser una URL http(s) válida o una ruta relativa que inicie con '/'."); // 400
         }
     }
 }

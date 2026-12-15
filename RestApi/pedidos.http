@@ -219,6 +219,17 @@ Content-Type: application/json
   "estado": "Cancelado"
 }
 
+###
+
+### Error 403 (/estado): Cocina intenta marcar un pedido como "Pagado" (solo Mesero o Administrador)
+PATCH {{RestApi_HostAddress}}/pedidos/{{nuevoPedidoId}}/estado
+Authorization: Bearer {{tokenCocina}}
+Content-Type: application/json
+
+{
+  "estado": "Pagado"
+}
+
 ### =========================================================================
 ### 6. SEGURIDAD (401 Unauthorized)
 ### =========================================================================

@@ -22,6 +22,8 @@ public class RestauranteContext(
         {
             e.Property(p => p.Precio).HasPrecision(10, 2);
             e.Property(p => p.Descripcion).IsRequired(false);
+            e.Property(p => p.ImagenUrl).HasMaxLength(500).IsRequired(false);
+            e.Property(p => p.Stock).HasDefaultValue(50);
             e.Ignore(p => p.Categoria);   // viene del JOIN
             e.HasQueryFilter(p => p.Disponible);
         });

@@ -1,2 +1,4 @@
 appsettings.json
+appsettings.*.json
+!appsettings.example.json
 .vs/

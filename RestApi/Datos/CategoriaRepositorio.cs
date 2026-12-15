@@ -63,6 +63,21 @@
             return null;
         }
 
+        public async Task<bool> ExisteNombreAsync(string nombre, int idExcluir = 0)
+        {
+            await using var cn = new SqlConnection(_cn);
+            await cn.OpenAsync();
+
+            var cmd = new SqlCommand(
+                "SELECT COUNT(1) FROM Categorias WHERE LOWER(LTRIM(RTRIM(Nombre))) = LOWER(@nombre) AND Id <> @idExcluir", cn);
+
+            cmd.Parameters.AddWithValue("@nombre", nombre);
+            cmd.Parameters.AddWithValue("@idExcluir", idExcluir);
+
+            var result = await cmd.ExecuteScalarAsync();
+            return result != null && Convert.ToInt32(result) > 0;
+        }
+
         // =========================================================================
         // AGREGAR: Inserta una nueva categoría en la base de datos
         // =========================================================================

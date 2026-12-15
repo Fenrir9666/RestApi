@@ -68,11 +68,12 @@ public static class PedidoEndpoints
             }))
             .RequireAuthorization("Personal");
 
-        // PATCH /pedidos/{id:int}/estado (Compatibilidad operativa solo para Personal)
-        grupo.MapPatch("/{id:int}/estado", (int id, CambiarEstadoPedidoDto dto, PedidoServicio s) =>
+        // PATCH /pedidos/{id:int}/estado (Personal autorizado según transición)
+        grupo.MapPatch("/{id:int}/estado", (int id, CambiarEstadoPedidoDto dto, ClaimsPrincipal user, PedidoServicio s) =>
             Respuestas.Manejar(async () =>
             {
-                var pedidoActualizado = await s.CambiarEstadoAsync(id, dto.Estado);
+                var (_, rolUsuario) = ObtenerUsuarioActual(user);
+                var pedidoActualizado = await s.CambiarEstadoAsync(id, dto.Estado, rolUsuario);
                 return Results.Ok(pedidoActualizado);
             }))
             .RequireAuthorization("Personal");

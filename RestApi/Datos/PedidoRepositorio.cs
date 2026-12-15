@@ -70,8 +70,11 @@ public class PedidoRepositorio(RestauranteContext db) : IPedidoRepositorio
     {
         var platoIds = items.Select(i => i.PlatoId).Distinct().ToList();
 
+        await using var transaccion = await db.Database.BeginTransactionAsync();
+
         // Buscar precios reales actuales de los platos en la BD
         var platosDb = await db.Platos
+            .AsNoTracking()
             .Where(p => platoIds.Contains(p.Id) && p.Disponible)
             .ToDictionaryAsync(p => p.Id);
 
@@ -81,6 +84,20 @@ public class PedidoRepositorio(RestauranteContext db) : IPedidoRepositorio
             if (!platosDb.ContainsKey(platoId))
             {
                 throw new ArgumentException($"El plato {platoId} no existe o no se encuentra disponible.");
+            }
+        }
+
+        // Descuento atómico de stock en orden determinístico por PlatoId para evitar condiciones de carrera y deadlocks
+        foreach (var (platoId, cantidad) in items.OrderBy(i => i.PlatoId))
+        {
+            var filas = await db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE Platos SET Stock = Stock - {cantidad} WHERE Id = {platoId} AND Disponible = 1 AND Stock >= {cantidad}");
+
+            if (filas == 0)
+            {
+                var plato = platosDb[platoId];
+                throw new InvalidOperationException(
+                    $"Stock insuficiente para el plato '{plato.Nombre}'. Disponible: {plato.Stock ?? 0}, solicitado: {cantidad}."); // 409
             }
         }
 
@@ -104,6 +121,7 @@ public class PedidoRepositorio(RestauranteContext db) : IPedidoRepositorio
 
         db.Pedidos.Add(pedido);
         await db.SaveChangesAsync();
+        await transaccion.CommitAsync();
 
         // Cargar referencias opcionales para la respuesta
         if (mesaId.HasValue)
@@ -119,8 +137,13 @@ public class PedidoRepositorio(RestauranteContext db) : IPedidoRepositorio
         return MapearADto(pedido, platosDb);
     }
 
-    public async Task<PedidoRespuestaDto?> ActualizarEstadoAsync(int id, string nuevoEstado)
+    public async Task<PedidoRespuestaDto?> ActualizarEstadoAsync(
+        int id,
+        string nuevoEstado,
+        string estadoEsperado)
     {
+        await using var transaccion = await db.Database.BeginTransactionAsync();
+
         var pedido = await db.Pedidos
             .IgnoreQueryFilters()
             .Include(p => p.Mesa)
@@ -132,8 +155,37 @@ public class PedidoRepositorio(RestauranteContext db) : IPedidoRepositorio
         if (pedido is null)
             return null;
 
+        if (!string.Equals(pedido.Estado, estadoEsperado, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "El estado del pedido cambió mientras se procesaba la solicitud. Actualiza el pedido e inténtalo de nuevo.");
+        }
+
+        var filasActualizadas = await db.Pedidos
+            .IgnoreQueryFilters()
+            .Where(p => p.Id == id && p.Estado == estadoEsperado)
+            .ExecuteUpdateAsync(actualizacion =>
+                actualizacion.SetProperty(p => p.Estado, nuevoEstado));
+
+        if (filasActualizadas != 1)
+        {
+            throw new InvalidOperationException(
+                "El estado del pedido cambió mientras se procesaba la solicitud. Actualiza el pedido e inténtalo de nuevo.");
+        }
+
+        if (string.Equals(nuevoEstado, EstadosPedido.Cancelado, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(estadoEsperado, EstadosPedido.Cancelado, StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var grupo in pedido.Detalles.GroupBy(d => d.PlatoId).OrderBy(g => g.Key))
+            {
+                var cantidadTotal = grupo.Sum(d => d.Cantidad);
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"UPDATE Platos SET Stock = Stock + {cantidadTotal} WHERE Id = {grupo.Key}");
+            }
+        }
+
         pedido.Estado = nuevoEstado;
-        await db.SaveChangesAsync();
+        await transaccion.CommitAsync();
 
         return MapearADto(pedido);
     }
