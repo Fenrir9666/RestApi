@@ -1,29 +1,204 @@
 @host = http://localhost:5007
 
-### Primer administrador
-POST {{host}}/usuarios
+### =========================================================================
+### 0. LOGIN Y SEGURIDAD (401 / 403)
+### =========================================================================
+
+### Login Administrador para obtener JWT
+# @name loginAdmin
+POST {{host}}/auth/login
 Content-Type: application/json
 
-{ "nombre": "Admin ITQ", "correo": "admin@itq.ec",
-  "password": "Admin2026*", "rol": "Administrador" }
+{
+  "correo": "admin@itq.ec",
+  "password": "Admin2026*"
+}
 
-### Un mesero
+###
+@tokenAdmin = {{loginAdmin.response.body.token}}
+
+### Error 401: Listar usuarios sin token
+GET {{host}}/usuarios
+Accept: application/json
+
+### =========================================================================
+### 1. LISTAR Y CONSULTAR USUARIOS (GET /usuarios, GET /usuarios/{id})
+### =========================================================================
+
+### Listar todos los usuarios (200 OK, sin PasswordHash)
+GET {{host}}/usuarios
+Authorization: Bearer {{tokenAdmin}}
+Accept: application/json
+
+### Listar usuarios filtrando por rol, búsqueda y estado (200 OK)
+GET {{host}}/usuarios?rol=Mesero&busqueda=ana&activo=true
+Authorization: Bearer {{tokenAdmin}}
+Accept: application/json
+
+### Error 400: Filtro de rol inválido
+GET {{host}}/usuarios?rol=Chef
+Authorization: Bearer {{tokenAdmin}}
+Accept: application/json
+
+### =========================================================================
+### 2. CREAR USUARIOS (POST /usuarios - Roles.Todos)
+### =========================================================================
+
+### Crear usuario Mesero (201 Created)
+# @name crearMesero
 POST {{host}}/usuarios
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
-{ "nombre": "Ana Mesera", "correo": "ana@itq.ec",
-  "password": "Mesero2026*", "rol": "Mesero" }
+{
+  "nombre": "Ana Mesera",
+  "correo": "ana@itq.ec",
+  "password": "Mesero2026*",
+  "rol": "Mesero",
+  "telefono": "0991112233"
+}
 
-### Correo repetido
+###
+@meseroId = {{crearMesero.response.body.id}}
+
+### Crear usuario Cliente desde administración (201 Created)
+# @name crearClienteAdmin
 POST {{host}}/usuarios
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
-{ "nombre": "Otra Ana", "correo": "ANA@itq.ec",
-  "password": "Mesero2026*", "rol": "Mesero" }
+{
+  "nombre": "Pedro Cliente",
+  "correo": "pedro.cliente@itq.ec",
+  "password": "Cliente2026*",
+  "rol": "Cliente",
+  "telefono": "0987654321",
+  "direccion": "Av. 10 de Agosto N20-10"
+}
 
-### Rol inventado
+### Error 409: Correo repetido (insensible a mayúsculas)
 POST {{host}}/usuarios
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
-{ "nombre": "Luis", "correo": "luis@itq.ec",
-  "password": "Cocina2026*", "rol": "Chef" }
+{
+  "nombre": "Otra Ana",
+  "correo": "ANA@itq.ec",
+  "password": "Mesero2026*",
+  "rol": "Mesero"
+}
+
+### Error 400: Rol inventado
+POST {{host}}/usuarios
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "nombre": "Luis",
+  "correo": "luis@itq.ec",
+  "password": "Cocina2026*",
+  "rol": "Chef"
+}
+
+### Error 403: Mesero intenta administrar usuarios
+# @name loginMesero
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{
+  "correo": "ana@itq.ec",
+  "password": "Mesero2026*"
+}
+
+###
+@tokenMesero = {{loginMesero.response.body.token}}
+
+GET {{host}}/usuarios
+Authorization: Bearer {{tokenMesero}}
+Accept: application/json
+
+### =========================================================================
+### 3. OBTENER Y ACTUALIZAR USUARIO (GET /usuarios/{id}, PUT /usuarios/{id})
+### =========================================================================
+
+### Obtener usuario por ID (200 OK)
+GET {{host}}/usuarios/{{meseroId}}
+Authorization: Bearer {{tokenAdmin}}
+Accept: application/json
+
+### Error 404: Usuario inexistente
+GET {{host}}/usuarios/9999
+Authorization: Bearer {{tokenAdmin}}
+Accept: application/json
+
+### Actualizar datos básicos y rol (200 OK)
+PUT {{host}}/usuarios/{{meseroId}}
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "nombre": "Ana Cocina Actualizada",
+  "correo": "ana.cocina@itq.ec",
+  "rol": "Cocina",
+  "telefono": "0994445566",
+  "direccion": "Centro Histórico"
+}
+
+### Error 409: Intentar quitar el rol al último Administrador activo (ajustar ID si aplica)
+PUT {{host}}/usuarios/1
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "nombre": "Admin ITQ",
+  "correo": "admin@itq.ec",
+  "rol": "Mesero"
+}
+
+### =========================================================================
+### 4. ACTIVAR / DESACTIVAR USUARIO (PATCH /usuarios/{id}/estado)
+### =========================================================================
+
+### Desactivar usuario (200 OK)
+PATCH {{host}}/usuarios/{{meseroId}}/estado
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "activo": false
+}
+
+### Consultar usuario desactivado sigue disponible para el administrador (200 OK, activo: false)
+GET {{host}}/usuarios/{{meseroId}}
+Authorization: Bearer {{tokenAdmin}}
+Accept: application/json
+
+### Reactivar usuario (200 OK)
+PATCH {{host}}/usuarios/{{meseroId}}/estado
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "activo": true
+}
+
+### Error 409: Administrador autenticado intenta desactivarse a sí mismo (ajustar ID si aplica)
+PATCH {{host}}/usuarios/1/estado
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "activo": false
+}
+
+### =========================================================================
+### 5. ELIMINAR USUARIO CON PROTECCIÓN (DELETE /usuarios/{id})
+### =========================================================================
+
+### Error 409: Intentar eliminar usuario con pedidos asociados (ajustar ID con pedidos)
+DELETE {{host}}/usuarios/2
+Authorization: Bearer {{tokenAdmin}}
+
+### Eliminar usuario sin pedidos asociados (204 No Content)
+DELETE {{host}}/usuarios/{{meseroId}}
+Authorization: Bearer {{tokenAdmin}}
