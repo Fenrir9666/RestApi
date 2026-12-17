@@ -45,7 +45,31 @@ public class PedidoServicio(
     public async Task<PedidoRespuestaDto> CrearPedidoAsync(
         CrearPedidoDto dto,
         int? usuarioId,
-        string? rolUsuario = null)
+        string? rolUsuario = null) =>
+        await CrearPedidoInternoAsync(dto, usuarioId, rolUsuario, null);
+
+    public async Task<PedidoRespuestaDto> CrearPedidoQrAsync(
+        string tokenQr,
+        CrearPedidoQrDto dto)
+    {
+        if (string.IsNullOrWhiteSpace(tokenQr))
+            throw new ArgumentException("El código QR es obligatorio.");
+        if (dto is null)
+            throw new ArgumentException("Los datos del pedido son obligatorios.");
+
+        var pedido = new CrearPedidoDto(
+            MesaId: null,
+            Items: dto.Items,
+            TipoPedido: TiposPedido.Local,
+            Notas: dto.Notas);
+        return await CrearPedidoInternoAsync(pedido, null, null, tokenQr);
+    }
+
+    private async Task<PedidoRespuestaDto> CrearPedidoInternoAsync(
+        CrearPedidoDto dto,
+        int? usuarioId,
+        string? rolUsuario,
+        string? tokenQr)
     {
         if (dto is null)
             throw new ArgumentException("Los datos del pedido son obligatorios."); // 400
@@ -69,14 +93,26 @@ public class PedidoServicio(
         int? mesaIdValidado = null;
         if (tipoPedido == TiposPedido.Local)
         {
-            if (!dto.MesaId.HasValue || dto.MesaId.Value <= 0)
-                throw new ArgumentException("Debe especificar una mesa válida."); // 400
+            if (tokenQr is not null)
+            {
+                var mesa = await mesaRepo.ObtenerPorTokenQrAsync(tokenQr);
+                if (mesa is null)
+                    throw new KeyNotFoundException("El código QR no existe o está desactivado.");
+                if (!mesa.Activa)
+                    throw new InvalidOperationException("La mesa asociada al código QR está desactivada.");
+                mesaIdValidado = mesa.Id;
+            }
+            else
+            {
+                if (!dto.MesaId.HasValue || dto.MesaId.Value <= 0)
+                    throw new ArgumentException("Debe especificar una mesa válida."); // 400
 
-            var mesa = await mesaRepo.ObtenerPorIdAsync(dto.MesaId.Value);
-            if (mesa is null)
-                throw new KeyNotFoundException($"No existe la mesa {dto.MesaId.Value}."); // 404
+                var mesa = await mesaRepo.ObtenerActivaPorIdAsync(dto.MesaId.Value);
+                if (mesa is null)
+                    throw new KeyNotFoundException($"No existe una mesa activa con el identificador {dto.MesaId.Value}."); // 404
 
-            mesaIdValidado = dto.MesaId.Value;
+                mesaIdValidado = mesa.Id;
+            }
         }
         else if (dto.MesaId.HasValue)
         {
@@ -119,7 +155,15 @@ public class PedidoServicio(
             .Select(g => (PlatoId: g.Key, Cantidad: g.Sum(x => x.Cantidad)))
             .ToList();
         return await repo.CrearAsync(
-            mesaIdValidado, usuarioId, tipoPedido, telefono, direccion, notas, itemsTupla);
+            mesaIdValidado,
+            usuarioId,
+            tipoPedido,
+            telefono,
+            direccion,
+            notas,
+            itemsTupla,
+            esPedidoQr: tokenQr is not null,
+            tokenQr: tokenQr);
     }
 
     // =========================================================================

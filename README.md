@@ -44,3 +44,18 @@ Genera una clave JWT distinta para producción; no compartas la clave local. No 
 El frontend envía las llamadas al prefijo `/api`; el proxy SSR de Netlify las reenvía a `https://itqrestaurante.doasp.net`. Para desarrollo se puede definir `BACKEND_ORIGIN` como URL local, por ejemplo `http://localhost:5000`; el proxy solo permite HTTP para hosts locales. La redirección de respaldo en `netlify.toml` también usa HTTPS.
 
 El despliegue requiere que el dominio de la API tenga TLS/HTTPS operativo en MonsterASP. Si HTTPS aún no está habilitado, la integración falla de forma segura: no se debe cambiar a HTTP público, especialmente para rutas de login y tokens.
+
+## Mesas y pedidos por QR
+
+Las rutas de administración de mesas permanecen protegidas por `SoloAdmin`:
+
+- `GET /mesas`, `GET /mesas/{id}`, `POST /mesas`, `PUT /mesas/{id}` y `DELETE /mesas/{id}`.
+- `PATCH /mesas/{id}/estado` con `{ "activa": false }` para activar o desactivar.
+- `GET /mesas/{id}/qr/info` devuelve token y URL de menú; `GET /mesas/{id}/qr` devuelve la imagen PNG imprimible.
+- Una mesa con pedidos asociados no se puede eliminar.
+
+El QR contiene un token aleatorio único, no el número de mesa. La consulta pública `GET /mesas/qr/{tokenQr}` devuelve información básica únicamente si la mesa está activa. El cliente puede crear un pedido de mesa sin autenticarse en `POST /pedidos/qr/{tokenQr}` enviando `{ "items": [{ "platoId": 1, "cantidad": 2 }], "notas": null }`; el backend resuelve la mesa a partir del token y no acepta un `MesaId` desde este contrato. El pedido queda marcado con `esPedidoQr`; las respuestas de pedidos incluyen `mesaId`, `mesaNumero` (y el alias `numeroMesa`) y ese indicador.
+
+Los endpoints existentes `POST /pedidos` y las operaciones tradicionales con `MesaId` siguen disponibles. Las mesas inactivas no aceptan nuevos pedidos. Para bases ya existentes, ejecuta una vez el bloque aditivo 7 de `SQL_Migracion_Consolidada.sql` antes de desplegar esta versión; crea campos e índice y asigna tokens a mesas actuales sin borrar ni modificar pedidos.
+
+El QR abre `App:UrlMenu` añadiendo `?qrToken=...`. La aplicación frontend debe leer ese parámetro, consultar `GET /mesas/qr/{tokenQr}` y enviar el carrito a `POST /pedidos/qr/{tokenQr}`; el flujo de frontend QR no forma parte de este repositorio backend.

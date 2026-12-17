@@ -58,6 +58,15 @@ public static class PedidoEndpoints
             }))
             .RequireAuthorization("PersonalOCliente");
 
+        // POST /pedidos/qr/{tokenQr} (Pedido público; la mesa se resuelve por token, no por MesaId)
+        grupo.MapPost("/qr/{tokenQr}", (string tokenQr, CrearPedidoQrDto dto, PedidoServicio s) =>
+            Respuestas.Manejar(async () =>
+            {
+                var nuevoPedido = await s.CrearPedidoQrAsync(tokenQr, dto);
+                return Results.Created($"/pedidos/{nuevoPedido.Id}", nuevoPedido);
+            }))
+            .AllowAnonymous();
+
         // PATCH /pedidos/{id:int}/avanzar (Solo personal según transición)
         grupo.MapPatch("/{id:int}/avanzar", (int id, ClaimsPrincipal user, PedidoServicio s) =>
             Respuestas.Manejar(async () =>

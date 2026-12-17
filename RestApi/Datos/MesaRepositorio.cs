@@ -13,6 +13,18 @@ namespace RestApi.Datos
         public Task<Mesa?> ObtenerPorIdAsync(int id) =>
             db.Mesas.FindAsync(id).AsTask();
 
+        public Task<Mesa?> ObtenerActivaPorIdAsync(int id) =>
+            db.Mesas.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id && m.Activa);
+
+        public Task<Mesa?> ObtenerPorTokenQrAsync(string tokenQr) =>
+            db.Mesas.AsNoTracking().FirstOrDefaultAsync(m => m.TokenQr == tokenQr);
+
+        public Task<bool> ExisteTokenQrAsync(string tokenQr) =>
+            db.Mesas.AnyAsync(m => m.TokenQr == tokenQr);
+
+        public Task<bool> TienePedidosAsync(int id) =>
+            db.Pedidos.AsNoTracking().AnyAsync(p => p.MesaId == id);
+
         public Task<bool> ExisteNumeroAsync(int numero,
                                              int idExcluir) =>
             db.Mesas.AnyAsync(m => m.Numero == numero
@@ -32,6 +44,15 @@ namespace RestApi.Datos
             actual.Numero = m.Numero;
             actual.Capacidad = m.Capacidad;
             await db.SaveChangesAsync();  // solo lo que cambió
+            return true;
+        }
+
+        public async Task<bool> CambiarEstadoAsync(int id, bool activa)
+        {
+            var actual = await db.Mesas.FindAsync(id);
+            if (actual is null) return false;
+            actual.Activa = activa;
+            await db.SaveChangesAsync();
             return true;
         }
 

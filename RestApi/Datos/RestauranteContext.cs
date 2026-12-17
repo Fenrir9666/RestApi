@@ -18,6 +18,16 @@ public class RestauranteContext(
 
     protected override void OnModelCreating(ModelBuilder mb)
     {
+        mb.Entity<Mesa>(e =>
+        {
+            e.Property(m => m.TokenQr)
+                .HasMaxLength(64)
+                .HasDefaultValueSql("LOWER(REPLACE(CONVERT(nvarchar(36), NEWID()), N'-', N''))")
+                .IsRequired();
+            e.Property(m => m.Activa).HasDefaultValue(true);
+            e.HasIndex(m => m.TokenQr).IsUnique().HasDatabaseName("IX_Mesas_TokenQr");
+        });
+
         mb.Entity<Plato>(e =>
         {
             e.Property(p => p.Precio).HasPrecision(10, 2);
@@ -53,6 +63,7 @@ public class RestauranteContext(
             e.Property(p => p.TelefonoContacto).HasMaxLength(25).IsRequired(false);
             e.Property(p => p.DireccionEntrega).HasMaxLength(250).IsRequired(false);
             e.Property(p => p.Notas).HasMaxLength(300).IsRequired(false);
+            e.Property(p => p.EsPedidoQr).HasDefaultValue(false);
 
             e.HasMany(p => p.Detalles)
              .WithOne()

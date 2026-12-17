@@ -357,3 +357,70 @@ BEGIN
     ALTER TABLE dbo.DetallesPedido ADD CONSTRAINT CK_DetallesPedido_PrecioUnitario CHECK (PrecioUnitario >= 0);
 END
 GO
+
+-- =============================================================================
+-- 7. Mesas QR y origen QR de pedidos (solo agrega columnas/índice; conserva datos)
+-- =============================================================================
+IF COL_LENGTH(N'dbo.Mesas', N'Activa') IS NULL
+BEGIN
+    ALTER TABLE dbo.Mesas
+    ADD Activa BIT NOT NULL
+        CONSTRAINT DF_Mesas_Activa DEFAULT (1);
+END
+GO
+
+IF COL_LENGTH(N'dbo.Mesas', N'TokenQr') IS NULL
+BEGIN
+    ALTER TABLE dbo.Mesas ADD TokenQr NVARCHAR(64) NULL;
+END
+GO
+
+UPDATE dbo.Mesas
+SET TokenQr = LOWER(REPLACE(CONVERT(NVARCHAR(36), NEWID()), N'-', N''))
+WHERE TokenQr IS NULL OR TokenQr = N'';
+GO
+
+IF EXISTS (
+    SELECT 1 FROM sys.columns
+    WHERE object_id = OBJECT_ID(N'dbo.Mesas')
+      AND name = N'TokenQr'
+      AND is_nullable = 1
+)
+BEGIN
+    ALTER TABLE dbo.Mesas ALTER COLUMN TokenQr NVARCHAR(64) NOT NULL;
+END
+GO
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.Mesas')
+      AND name = N'IX_Mesas_TokenQr'
+)
+BEGIN
+    CREATE UNIQUE INDEX IX_Mesas_TokenQr ON dbo.Mesas (TokenQr);
+END
+GO
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.default_constraints dc
+    INNER JOIN sys.columns c
+        ON dc.parent_object_id = c.object_id
+       AND dc.parent_column_id = c.column_id
+    WHERE dc.parent_object_id = OBJECT_ID(N'dbo.Mesas')
+      AND c.name = N'TokenQr'
+)
+BEGIN
+    ALTER TABLE dbo.Mesas
+    ADD CONSTRAINT DF_Mesas_TokenQr
+        DEFAULT (LOWER(REPLACE(CONVERT(NVARCHAR(36), NEWID()), N'-', N''))) FOR TokenQr;
+END
+GO
+
+IF COL_LENGTH(N'dbo.Pedidos', N'EsPedidoQr') IS NULL
+BEGIN
+    ALTER TABLE dbo.Pedidos
+    ADD EsPedidoQr BIT NOT NULL
+        CONSTRAINT DF_Pedidos_EsPedidoQr DEFAULT (0);
+END
+GO

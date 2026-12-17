@@ -16,10 +16,15 @@ CREATE TABLE [Mesas] (
     [Id] int NOT NULL IDENTITY(1,1),
     [Numero] int NOT NULL,
     [Capacidad] int NOT NULL,
+    [Activa] bit NOT NULL CONSTRAINT [DF_Mesas_Activa] DEFAULT (1),
+    [TokenQr] nvarchar(64) NOT NULL CONSTRAINT [DF_Mesas_TokenQr] DEFAULT (LOWER(REPLACE(CONVERT(nvarchar(36), NEWID()), N'-', N''))),
     CONSTRAINT [PK_Mesas] PRIMARY KEY ([Id]),
     CONSTRAINT [UQ_Mesas_Numero] UNIQUE ([Numero]),
     CONSTRAINT [CK_Mesas_Capacidad] CHECK ([Capacidad] BETWEEN 1 AND 20)
 );
+GO
+
+CREATE UNIQUE INDEX [IX_Mesas_TokenQr] ON [Mesas] ([TokenQr]);
 GO
 
 CREATE TABLE [Platos] (
@@ -60,6 +65,7 @@ CREATE TABLE [Pedidos] (
     [Fecha] datetime2 NOT NULL CONSTRAINT [DF_Pedidos_Fecha] DEFAULT (SYSDATETIME()),
     [Estado] nvarchar(20) NOT NULL CONSTRAINT [DF_Pedidos_Estado] DEFAULT (N'Pendiente'),
     [TipoPedido] nvarchar(20) NOT NULL CONSTRAINT [DF_Pedidos_TipoPedido] DEFAULT (N'Local'),
+    [EsPedidoQr] bit NOT NULL CONSTRAINT [DF_Pedidos_EsPedidoQr] DEFAULT (0),
     [TelefonoContacto] nvarchar(25) NULL,
     [DireccionEntrega] nvarchar(250) NULL,
     [Notas] nvarchar(300) NULL,

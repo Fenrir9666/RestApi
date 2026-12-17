@@ -66,11 +66,28 @@ public class PedidoRepositorio(RestauranteContext db) : IPedidoRepositorio
         string? telefonoContacto,
         string? direccionEntrega,
         string? notas,
-        List<(int PlatoId, int Cantidad)> items)
+        List<(int PlatoId, int Cantidad)> items,
+        bool esPedidoQr = false,
+        string? tokenQr = null)
     {
         var platoIds = items.Select(i => i.PlatoId).Distinct().ToList();
 
         await using var transaccion = await db.Database.BeginTransactionAsync();
+
+        if (esPedidoQr && (!mesaId.HasValue || string.IsNullOrWhiteSpace(tokenQr)))
+            throw new ArgumentException("El código QR no es válido.");
+
+        if (mesaId.HasValue)
+        {
+            var mesaActiva = await db.Mesas
+                .FromSqlInterpolated(
+                    $"SELECT * FROM Mesas WITH (UPDLOCK, HOLDLOCK) WHERE Id = {mesaId.Value} AND Activa = 1 AND ({tokenQr} IS NULL OR TokenQr = {tokenQr})")
+                .AsNoTracking()
+                .AnyAsync();
+
+            if (!mesaActiva)
+                throw new InvalidOperationException("La mesa está desactivada o ya no es válida.");
+        }
 
         // Buscar precios reales actuales de los platos en la BD
         var platosDb = await db.Platos
@@ -108,6 +125,7 @@ public class PedidoRepositorio(RestauranteContext db) : IPedidoRepositorio
             Fecha = DateTime.Now,
             Estado = EstadosPedido.Pendiente,
             TipoPedido = tipoPedido,
+            EsPedidoQr = esPedidoQr,
             TelefonoContacto = telefonoContacto,
             DireccionEntrega = direccionEntrega,
             Notas = notas,
@@ -226,7 +244,9 @@ public class PedidoRepositorio(RestauranteContext db) : IPedidoRepositorio
             p.Usuario?.Nombre,
             p.TelefonoContacto,
             p.DireccionEntrega,
-            p.Notas
+            p.Notas,
+            p.EsPedidoQr,
+            p.Mesa?.Numero
         );
     }
 }

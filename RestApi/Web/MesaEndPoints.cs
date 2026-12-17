@@ -34,7 +34,16 @@ namespace RestApi.Web
                     await s.ActualizarAsync(m);
                     return Results.Ok(m);
                 }));
-            
+
+            g.MapPatch("/{id:int}/estado", (
+                int id,
+                CambiarEstadoMesaDto dto,
+                MesaServicio s) =>
+                Respuestas.Manejar(async () =>
+                {
+                    await s.CambiarEstadoAsync(id, dto.Activa);
+                    return Results.NoContent();
+                }));
 
             g.MapDelete("/{id:int}", (int id, MesaServicio s) =>
                 Respuestas.Manejar(async () =>
@@ -43,18 +52,31 @@ namespace RestApi.Web
                     return Results.NoContent();
                 }));
 
+            g.MapGet("/qr/{tokenQr}", (string tokenQr, MesaServicio s) =>
+                Respuestas.Manejar(async () =>
+                    Results.Ok(await s.ObtenerMesaQrPublicaAsync(tokenQr))))
+                .AllowAnonymous();
+
+            g.MapGet("/{id:int}/qr/info", (int id, MesaServicio s, IConfiguration cfg) =>
+                Respuestas.Manejar(async () =>
+                {
+                    var urlBase = cfg["App:UrlMenu"]
+                        ?? throw new InvalidOperationException("Falta configurar App:UrlMenu.");
+                    return Results.Ok(await s.ObtenerInfoQrAsync(id, urlBase));
+                }));
+
             g.MapGet("/{id:int}/qr", (int id, MesaServicio s, IConfiguration cfg) =>
                 Respuestas.Manejar(async () =>
                 {
-                    var mesa = await s.ObtenerAsync(id); // 404 si no existe
-                    var urlBase = (cfg["App:UrlMenu"] ?? "https://itqrestaurante.netlify.app/menu").Trim().TrimEnd('/');
-                    var url = $"{urlBase}?mesa={mesa.Numero}";
+                    var urlBase = cfg["App:UrlMenu"]
+                        ?? throw new InvalidOperationException("Falta configurar App:UrlMenu.");
+                    var qr = await s.ObtenerInfoQrAsync(id, urlBase);
 
                     using var gen = new QRCodeGenerator();
-                    using var datos = gen.CreateQrCode(url, QRCodeGenerator.ECCLevel.Q);
+                    using var datos = gen.CreateQrCode(qr.Url, QRCodeGenerator.ECCLevel.Q);
                     var png = new PngByteQRCode(datos).GetGraphic(10);
 
-                    return Results.File(png, "image/png", $"mesa-{mesa.Numero}.png");
+                    return Results.File(png, "image/png", $"mesa-{qr.NumeroMesa}.png");
                 }));
         }
     }

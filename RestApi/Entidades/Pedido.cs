@@ -11,6 +11,7 @@
         public string? TelefonoContacto { get; set; }
         public string? DireccionEntrega { get; set; }
         public string? Notas { get; set; }
+        public bool EsPedidoQr { get; set; }
 
         public Mesa? Mesa { get; set; }
         public Usuario? Usuario { get; set; }

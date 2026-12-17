@@ -46,6 +46,11 @@ public record CrearPedidoDto(
     string? Notas = null
 );
 
+public record CrearPedidoQrDto(
+    List<ItemPedidoCrearDto> Items,
+    string? Notas = null
+);
+
 // =============================================================================
 // DTO PARA ACTUALIZAR ESTADO DE PEDIDO
 // =============================================================================
@@ -76,5 +81,7 @@ public record PedidoRespuestaDto(
     string? ClienteNombre = null,
     string? TelefonoContacto = null,
     string? DireccionEntrega = null,
-    string? Notas = null
+    string? Notas = null,
+    bool EsPedidoQr = false,
+    int? NumeroMesa = null
 );

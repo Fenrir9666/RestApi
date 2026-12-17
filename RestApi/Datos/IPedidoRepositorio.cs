@@ -24,7 +24,9 @@ public interface IPedidoRepositorio
         string? telefonoContacto,
         string? direccionEntrega,
         string? notas,
-        List<(int PlatoId, int Cantidad)> items);
+        List<(int PlatoId, int Cantidad)> items,
+        bool esPedidoQr = false,
+        string? tokenQr = null);
 
     // Actualizar el estado de un pedido
     Task<PedidoRespuestaDto?> ActualizarEstadoAsync(
