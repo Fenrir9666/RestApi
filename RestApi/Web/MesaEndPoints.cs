@@ -57,15 +57,16 @@ namespace RestApi.Web
                     Results.Ok(await s.ObtenerMesaQrPublicaAsync(tokenQr))))
                 .AllowAnonymous();
 
-            g.MapGet("/{id:int}/qr/info", (int id, MesaServicio s, IConfiguration cfg) =>
+            app.MapGet("/mesas/{id:int}/qr/info", (int id, MesaServicio s, IConfiguration cfg) =>
                 Respuestas.Manejar(async () =>
                 {
                     var urlBase = cfg["App:UrlMenu"]
                         ?? throw new InvalidOperationException("Falta configurar App:UrlMenu.");
                     return Results.Ok(await s.ObtenerInfoQrAsync(id, urlBase));
-                }));
+                }))
+                .RequireAuthorization("SoloAdmin");
 
-            g.MapGet("/{id:int}/qr", (int id, MesaServicio s, IConfiguration cfg) =>
+            app.MapGet("/mesas/{id:int}/qr", (int id, MesaServicio s, IConfiguration cfg) =>
                 Respuestas.Manejar(async () =>
                 {
                     var urlBase = cfg["App:UrlMenu"]
@@ -77,7 +78,8 @@ namespace RestApi.Web
                     var png = new PngByteQRCode(datos).GetGraphic(10);
 
                     return Results.File(png, "image/png", $"mesa-{qr.NumeroMesa}.png");
-                }));
+                }))
+                .RequireAuthorization("SoloAdmin");
         }
     }
 }
